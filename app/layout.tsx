@@ -6,7 +6,7 @@ const ui = IBM_Plex_Sans_Thai({ subsets: ["thai", "latin"], weight: ["400", "500
 const hand = Charm({ subsets: ["thai", "latin"], weight: ["400", "700"], variable: "--font-hand" }); // ลายมือในจดหมาย
 const script = Great_Vibes({ subsets: ["latin"], weight: "400", variable: "--font-script" });
 
-export const metadata: Metadata = { title: "Happy New Year 2027", description: "การ์ดปีใหม่ที่มีพลุ จดหมาย และรูปของเรา" };
+export const metadata: Metadata = { title: "Happy New Year 2027" };
 export const viewport: Viewport = { themeColor: "#050506", viewportFit: "cover" };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
