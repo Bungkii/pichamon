@@ -90,7 +90,7 @@ export function drawLetter(l: Letter, from: string, to: string, script: string, 
   g.fillText(l.title, PW / 2, 296);
 
   g.textAlign = "left";
-  let size = 80, lines: string[][] = [], lh = 0;
+  let size = 62, lines: string[][] = [], lh = 0;
   for (; size > 24; size -= 1) {
     g.font = `400 ${size}px ${hand}`; lh = size * 1.62;
     lines = l.body.map((p) => wrap(g, p, 640));

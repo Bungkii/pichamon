@@ -6,19 +6,22 @@ import { CardAudio } from "@/lib/audio";
 import { card } from "@/lib/card.config";
 import { Engine, POSE } from "@/lib/engine";
 import { GOLD, LEAD, RISE, RED, WHITE, type Glyph, type GlyphText } from "@/lib/particles";
-import { left, now, pretend, sync, type Source } from "@/lib/clock";
+import { left, OPEN_AT, untilOpen, now, pretend, sync, type Source } from "@/lib/clock";
 import type { Media } from "@/lib/polaroid";
 import Controls from "./Controls";
 import FoldGuide from "./FoldGuide";
 import ClipScene from "./ClipScene";
 import Ticket from "./Ticket";
 import { BeatProvider, Digits, Letters, Pill } from "./beat";
+import Lanna from "./Lanna";
 import PhotoWall from "./PhotoWall";
 import WriteCard from "./WriteCard";
 
 const ORDER = ["intro", "live", "countdown", "letter1", "fold1", "flight", "clip", "letter2", "write", "fold2", "launch", "finale", "end"] as const;
 type Phase = (typeof ORDER)[number];
 const AFTER: readonly Phase[] = ORDER.slice(ORDER.indexOf("letter1")); // ฉากที่มีเพลง
+const DEV = process.env.NODE_ENV === "development"; // ?scene= กับ ?live= ใช้ได้เฉพาะในเครื่อง ไม่งั้นข้ามเวลาเปิดได้
+const hms = (n: number) => [n / 3600, (n / 60) % 60, n % 60].map((x) => String(Math.floor(x)).padStart(2, "0")).join(":");
 const WIDE: readonly Phase[] = ["flight", "clip", "launch", "finale"];
 
 function row(text: string, size: number, y: number, colors: number[][], delay: (i: number) => number, wobble = 0): Glyph[] {
@@ -41,6 +44,7 @@ export default function Experience({ media }: { media: Media[] }) {
   const canFold = foldFor === phase;
   const [clipOn, setClipOn] = useState(false);
   const [source, setSource] = useState<Source | null>(null), [remain, setRemain] = useState<number | null>(null), [sound, setSound] = useState(false);
+  const [lock, setLock] = useState<number | null>(null), locked = lock === null || lock > 0; // วินาทีก่อนเปิดให้เข้า, null = ยังเช็กเวลาไม่เสร็จ
   const toHit = useRef<() => number>(() => 0); // อีกกี่วินาทีคลิปจะกระแทกจอ
   const wrote = useRef(false); // จดหมายที่จะส่งขึ้นฟ้าเป็นแผ่นที่เขาเขียนเองหรือไม่
   const next = useCallback(() => setPhase((p) => p === "live" ? "letter1" : ORDER[Math.min(ORDER.length - 1, ORDER.indexOf(p) + 1)]), []);
@@ -50,17 +54,17 @@ export default function Experience({ media }: { media: Media[] }) {
     const a = (snd.current = new CardAudio(card.song.src, card.bgm, card.song.cut, card.song.drop));
     (async () => {
       const css = getComputedStyle(document.documentElement), f = (n: string) => css.getPropertyValue(n).trim();
-      const fonts = { ui: f("--font-ui"), script: f("--font-script"), hand: f("--font-hand") };
+      const fonts = { ui: f("--font-ui"), script: f("--font-script"), hand: f("--font-ui") };
       const thai = card.letters.map((l) => l.title + l.body.join("")).join("");
       await Promise.all([document.fonts.load(`700 40px ${fonts.ui}`, "0123456789" + card.year + card.greeting.join("")), document.fonts.load(`40px ${fonts.script}`, "January" + card.letters.map((l) => l.title).join("")), document.fonts.load(`400 40px ${fonts.hand}`, thai), document.fonts.load(`700 40px ${fonts.hand}`, card.fromLabel + card.toLabel + card.from + card.to)]).catch(() => {});
       if (dead || !stage.current) return;
       try { e = new Engine(stage.current, media, fonts); } catch { setFailed(true); return; }
       e.calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      e.onBoom = (p, w) => a.boom(p, w, LEAD); e.onBeat = (rise) => a.wait(rise) - rise; e.pulse = () => a.pulse;
+      e.onBoom = (p, w) => a.boom(p, w, LEAD); e.onBeat = (rise) => a.wait(rise) - rise; e.pulse = () => a.pulse; e.sweep = () => (((a.heard ?? performance.now() / 1000) - card.bgm.first) / (card.bgm.beat * 16)) * Math.PI * 2;
       await e.load(); if (dead) return;
       eng.current = e;
       const q = new URLSearchParams(location.search).get("scene") as Phase | null; // ?scene=flight เปิดตรงฉาก
-      if (q && ORDER.includes(q)) setPhase(q);
+      if (DEV && q && ORDER.includes(q)) setPhase(q);
       setReady(true);
     })();
     return () => { dead = true; e?.dispose(); a.dispose(); eng.current = null; };
@@ -68,7 +72,7 @@ export default function Experience({ media }: { media: Media[] }) {
 
   // เทียบเวลากับ NIMT แล้วเทียบซ้ำทุก 2 นาที และเมื่อกลับมาที่แท็บนี้
   useEffect(() => {
-    const q = Number(new URLSearchParams(location.search).get("live")); if (q > 0) pretend(q);
+    const q = Number(new URLSearchParams(location.search).get("live")); if (DEV && q > 0) pretend(q);
     let ok = true; const go = () => { if (!document.hidden) sync().then((x) => { if (ok) setSource(x); }); };
     go(); const t = setInterval(go, 120_000); document.addEventListener("visibilitychange", go);
     return () => { ok = false; clearInterval(t); document.removeEventListener("visibilitychange", go); };
@@ -76,7 +80,7 @@ export default function Experience({ media }: { media: Media[] }) {
   useEffect(() => {
     if (!ready || !source || !["intro", "live", "end"].includes(phase)) return;
     const f = () => {
-      const l = left(); setRemain(l > 0 && l <= 3600 ? Math.ceil(l) : null); setSound(!!snd.current?.running);
+      const l = left(); setLock(Math.max(0, Math.ceil(untilOpen()))); setRemain(l > 0 && l <= 3600 ? Math.ceil(l) : null); setSound(!!snd.current?.running);
       if (phase !== "live" && l > 0.5 && l <= 60) setPhase("live");
     };
     f(); const t = setInterval(f, 100); return () => clearInterval(t);
@@ -109,13 +113,19 @@ export default function Experience({ media }: { media: Media[] }) {
     if (phase !== "countdown") { if (phase !== "clip") gsap.to(s, { city: 1, duration: 0.8 }); }
     // เพลงต่อจาก Goodnight ในช่วงนับถอยหลัง แล้วเล่นยาวจนจบ
     if (AFTER.includes(phase)) { if (phase === "letter1") a.stopSong(0.1); a.playBgm(); } else a.pauseBgm();
-    if (phase !== "intro") gsap.to(s, { ball: 0, duration: 0.7, ease: "power2.in" });
+    // ลำแสง โคมลอย และดาวตกของแต่ละฉาก
+    const BEAM: Partial<Record<Phase, number>> = { intro: 0.3, flight: 0.55, clip: 0.9, finale: 1, end: 0.6 };
+    gsap.to(s, { beam: BEAM[phase] ?? 0, duration: 1 });
+// จำนวนโคมลอย: ลอยประปรายหน้าเปิดกับฉากจดหมาย แล้วปล่อยพร้อมกันเต็มฟ้าตอนส่งจดหมาย
+    const crowd = ({ intro: 0.2, letter1: 0.1, fold1: 0.1, letter2: 0.1, launch: 1, finale: 1, end: 1 } as Partial<Record<Phase, number>>)[phase] ?? 0;
+    if (crowd > s.crowd) s.crowd = crowd; else if (crowd) gsap.to(s, { crowd, duration: 3 });
+    gsap.to(s, { lantern: !crowd ? 0 : phase === "finale" ? 0.55 : 1, duration: 0.8, onComplete: () => { if (!crowd) s.crowd = 0; } });
+    s.stars = ["letter1", "fold1", "letter2", "write", "fold2"].includes(phase) ? 0.16 : 0;
 
     const ctx = gsap.context(() => {
       const g = e.paperGroup, W = e.paperW, mid = e.center();
       if (phase === "intro") {
         e.resetPaper(false); s.auto = 0.75; s.power = 0.95;
-        gsap.to(s, { ball: 1, duration: 1.4, ease: "bounce.out" });
       }
       if (phase === "countdown" || phase === "live") {
         // live: แกนเวลาเดินตามนาฬิกาจริง วินาทีที่บีตเข้า (drop) คือเที่ยงคืนพอดี
@@ -144,8 +154,14 @@ export default function Experience({ media }: { media: Media[] }) {
           if (i % 2) tl.call(() => e.shoot({ x: i % 4 === 1 ? -0.68 : 0.68, y: 0.45, power: 0.6 }), [], Math.max(0, at - 0.85));
         }
         const hs = Math.min(1.62, e.vw / 3.3);
-        card.greeting.forEach((w, k) => show(e.text(row(w, hs, 2.55 - (k + 0.35) * hs * 0.98, [[GOLD, WHITE, RED, GOLD, WHITE], [RED, GOLD, WHITE], [RED, GOLD, WHITE, RED]][k % 3], (i) => i * 0.05, hs * 0.07), 4), drop + k * beat, drop + beat * 11 + k * 0.1, 0.95, 1));
-        tl.call(() => { gsap.to(s, { city: 1, duration: 0.35 }); e.flash(0.95); }, [], drop); thump(tl, drop, 0, 1.3);
+        card.greeting.forEach((w, k) => show(e.text(row(w, hs, 2.55 - (k + 0.35) * hs * 0.98, [[GOLD, WHITE, RED, GOLD, WHITE], [RED, GOLD, WHITE], [RED, GOLD, WHITE, RED]][k % 3], (i) => i * 0.05, hs * 0.07), 4), drop + k * beat, drop + beat * 15 + k * 0.1, 0.95, 1));
+        tl.call(() => {
+          gsap.to(s, { city: 1, duration: 0.35 }); gsap.to(s, { beam: 1, duration: 0.15 }); e.flash(0.95);
+          e.salvo(7, 0.62, 0.95, [GOLD, WHITE, RED], "peony"); e.fan(-0.75, 0.35, RED); e.fan(0.75, -0.35, RED); e.fan(0, 0, GOLD, 1.1);
+        }, [], drop);
+        for (let b = 4; b < 24; b += 2) tl.call(() => { const k = (b / 2) % 2 ? 1 : -1; e.fan(k * 0.8, -k * 0.4, b % 8 ? GOLD : RED, 0.95, 0.03); if (b % 8 === 0) e.fan(-k * 0.8, k * 0.4, GOLD, 0.95, 0.03); }, [], drop + b * beat);
+        tl.call(() => e.curtain(2.6), [], drop + 16 * beat); // ม่านทองแล้วระดมชุดใหญ่
+        for (let b = 17; b <= 24; b++) for (const x of [-1, 1]) tl.call(() => e.shoot({ x: x * (0.15 + ((b * 0.37) % 0.7)), y: 0.3 + ((b * 0.23) % 0.5), power: 0.95, kind: b % 4 === 0 ? "willow" : undefined }), [], drop + (b - (x > 0 ? 0.5 : 0)) * beat - RISE); thump(tl, drop, 0, 1.3);
         // พลุแตกตรงบีต จึงจุดก่อน 0.85 วิ
         for (let b = 3; b <= 16; b++) {
           const at = drop + b * beat - RISE, big = b % 4 === 0;
@@ -154,7 +170,7 @@ export default function Experience({ media }: { media: Media[] }) {
             else e.shoot({ x: (b % 2 ? -1 : 1) * (0.35 + Math.random() * 0.45), y: 0.2 + Math.random() * 0.5, power: 0.8 });
           }, [], at);
         }
-        const end = drop + beat * 16; tl.call(() => { if (!off) next(); }, [], end); tl.set({}, {}, end + 0.1);
+        const end = drop + beat * 24; tl.call(() => { if (!off) next(); }, [], end); tl.set({}, {}, end + 0.1);
         const run = (clock: () => number) => {
           let last = live ? -9 : 0;
           ticker = () => {
@@ -205,7 +221,7 @@ export default function Experience({ media }: { media: Media[] }) {
         for (let i = 0; i < 12; i++) {
           const at = jan + i * bar, side = i % 2 ? 1 : -1;
           if (i) tl.fromTo(s, { months: i - 1 }, { months: i, duration: bar, ease: glide, immediateRender: false }, at - bar);
-          tl.call(() => { e.flash(0.13); e.fireworks.burst(side * 3.4 * Math.min(1, e.aspect / 1.6), 1.9, -3, side > 0 ? RED : GOLD, 0.8); }, [], at);
+          tl.call(() => { e.flash(0.13); e.fireworks.burst(side * 3.4 * Math.min(1, e.aspect / 1.6), 1.9, -3, side > 0 ? RED : GOLD, 0.8); e.fan(side * 0.85, -side * 0.45, side > 0 ? GOLD : RED, 0.85, 0.03); if (i === 11) e.salvo(5, 0.66, 0.8, [GOLD, WHITE], "willow"); }, [], at);
           thump(tl, at, side * 0.5, 0.7);
         }
         follow(tl);
@@ -225,7 +241,7 @@ export default function Experience({ media }: { media: Media[] }) {
             .fromTo(p.position, { z: -88 }, { z: 1.6, duration: fly, ease: "power3.in" }, at - fly)
             .fromTo(p.rotation, { z: i % 2 ? -1.1 : 1.1 }, { z: 0, duration: fly, ease: "power3.in" }, at - fly)
             .call(() => {
-              e.flash(0.6 + i * 0.2);
+              e.flash(0.6 + i * 0.2); e.fan(-0.8, 0.4, color, 0.9 + i * 0.1); e.fan(0.8, -0.4, color, 0.9 + i * 0.1);
               gsap.fromTo(s, { city: 1.5 }, { city: 0.3 + i * 0.15, duration: beat * 0.8, ease: "power2.out" });
               for (let k = 0; k < 3 + i; k++) { const w = ((k + 0.5) / (3 + i)) * 2 - 1; e.fireworks.burst(w * 6.4 * wide, 0.9 + Math.cos(w * 1.5) * 1.7, -3, k % 2 ? WHITE : color, 0.95 + i * 0.15, i === 2 && k === 2, 110); }
               if (!e.calm) gsap.fromTo(stage.current, { x: i % 2 ? 22 : -22, y: 10, scale: 1.05 + i * 0.015 }, { x: 0, y: 0, scale: 1, duration: beat * 0.9, ease: "elastic.out(1.1,0.25)" });
@@ -277,8 +293,9 @@ export default function Experience({ media }: { media: Media[] }) {
           .set(s, { trail: 1 }, up)
           .to(g.position, { y: 3.4, z: -7, duration: 1.9, ease: "power2.in" }, up)
           .to(g.scale, { x: 0.12, y: 0.12, z: 0.12, duration: 1.9, ease: "power2.in" }, up)
-          .call(() => { g.visible = false; s.trail = 0; e.fireworks.burst(0, 2.7, -3, WHITE, 0.5, false, 90); e.flash(0.35); }, [], hit)
-          .to({}, { duration: 0.01 }, hit + bar - 0.15);
+          .call(() => { g.visible = false; s.trail = 0; e.fireworks.burst(0, 2.7, -3, WHITE, 0.9, true); e.flash(0.45); }, [], hit) // จดหมายกลายเป็นหัวใจกลางหมู่โคม
+          .to({}, { duration: 0.01 }, hit + bar * 3 - 0.15);
+        for (let i = 0; i < 3; i++) tl.call(() => e.fireworks.star(e.vw * 1.3), [], hit + bar * (0.75 + i * 0.5));
         follow(thump(tl, hit, 0, 0.6));
       }
       if (phase === "finale") {
@@ -286,18 +303,25 @@ export default function Experience({ media }: { media: Media[] }) {
         e.resetPaper(false); s.auto = 0; s.power = 0.95;
         const size = Math.min(3.3, e.vw / 3), t = e.text(row(card.year, size, 0.35, [GOLD, WHITE, RED, GOLD], () => 0, size * 0.07), 2.9), p = t.points;
         t.u.uForm.value = 1;
-        const hit = wait(1.55, 4), out = hit + bar * 5, wide = Math.min(1, e.aspect / 1.6);
+        const hit = wait(1.55, 4), out = hit + bar * 7, wide = Math.min(1, e.aspect / 1.6);
         const tl = gsap.timeline({ onComplete: next })
           .fromTo(p.position, { z: -85 }, { z: 2.2, duration: 1.5, ease: "power3.in" }, hit - 1.5)
           .fromTo(p.rotation, { z: -0.7 }, { z: 0, duration: 1.5, ease: "power3.in" }, hit - 1.5)
-          .call(() => { e.flash(0.8); for (const x of [-4.2, 0, 4.2]) e.fireworks.burst(x * wide, 1.6, -3, x ? GOLD : RED, 1.15); s.auto = 0.9; }, [], hit)
+          .call(() => { e.flash(0.8); e.salvo(9, 0.62, 1.05, [GOLD, WHITE, RED], "peony"); e.fan(-0.8, 0.35, RED, 1.1); e.fan(0.8, -0.35, RED, 1.1); e.fan(-0.3, 0.1, GOLD, 1.1); e.fan(0.3, -0.1, GOLD, 1.1); s.auto = 1.6; }, [], hit)
           .to(p.position, { z: 0, duration: 1.2, ease: "elastic.out(1,0.35)" }, hit)
           .to(p.position, { z: 0.8, duration: out - hit - 2.15, ease: "none" }, hit + 1.2)
           .to(p.position, { z: 9.6, duration: 0.95, ease: "power3.in" }, out - 0.95)
           .to(t.u.uOut, { value: 1, duration: 0.4, ease: "none" }, out - 0.4)
           .call(() => e.flash(0.5), [], out);
         thump(tl, hit, 0, 1.4);
-        for (let i = 1; i < 5; i++) for (const x of [-3.6, 3.6]) thump(tl.call(() => e.fireworks.burst(x * wide, 1.2 + (i % 2) * 0.9, -3, i % 2 ? WHITE : RED, 0.95, i === 4), [], hit + i * bar), hit + i * bar, x / 5, 0.7);
+        for (let i = 1; i < 7; i++) { // ทุกต้นห้องแตกเรียงข้ามฟ้า สลับกับพัดดาวหางไล่ซ้ายขวา
+          const at = hit + i * bar, kind = (["ring", "willow", "palm", "crackle", "willow", "ring"] as const)[i - 1];
+          thump(tl.call(() => e.salvo(3 + (i % 3), 0.5 + (i % 2) * 0.16, 0.95, i % 2 ? [WHITE, GOLD] : [RED, GOLD], kind), [], at), at, i % 2 ? -0.4 : 0.4, 0.9);
+          for (const k of [-1, 1]) tl.call(() => e.fan(k * 0.8, -k * 0.4, i % 2 ? GOLD : RED, 1, 0.03), [], at + (k > 0 ? bar / 2 : 0));
+        }
+        tl.call(() => e.curtain(3), [], hit + bar * 4);
+        for (let b = 0; b < 8; b++) tl.call(() => { e.shoot({ x: (b % 2 ? 1 : -1) * (0.2 + b * 0.09), y: 0.35 + (b % 3) * 0.17, power: 1 }); e.shoot({ power: 0.85 }); }, [], out - (7 - b) * card.bgm.beat - RISE);
+        thump(tl.call(() => { e.salvo(9, 0.66, 1.15, [GOLD], "willow"); e.flash(0.9); }, [], out), out, 0, 1.5).set({}, {}, out + 0.05);
         follow(tl);
       }
       if (phase === "end") {
@@ -316,11 +340,11 @@ export default function Experience({ media }: { media: Media[] }) {
     await snd.current?.unlock().catch(() => {});
     if (first && AFTER.includes(phase)) snd.current?.playBgm(); // เพิ่งแตะเปิดเสียงหลังเที่ยงคืน
   };
-  const start = async () => { await unlock(); setPhase((p) => (p === "live" ? p : "countdown")); };
+  const start = async () => { if (untilOpen() > 0) return; await unlock(); setPhase((p) => (p === "live" ? p : "countdown")); };
   const tap = (ev: React.PointerEvent) => {
     if ((ev.target as HTMLElement).closest(".controls")) unlock();
     if ((ev.target as HTMLElement).closest("button,input,textarea,.write,.polaroid") || phase === "countdown") return;
-    unlock(); eng.current?.tap(ev.clientX, ev.clientY);
+    unlock(); if (phase === "intro" && lock) eng.current?.tap(ev.clientX, ev.clientY); // จุดพลุเล่นได้เฉพาะตอนรอเปิด
   };
   const e = eng.current, a = snd.current;
 
@@ -331,11 +355,25 @@ export default function Experience({ media }: { media: Media[] }) {
         {!ready && <p className="loading" role="status">{failed ? "เบราว์เซอร์นี้เปิด WebGL ไม่ได้ ลองเปิดด้วย Chrome หรือ Safari รุ่นล่าสุด" : "กำลังเตรียมพลุ…"}</p>}
 
         <AnimatePresence>
+          {ready && phase === "intro" && <Lanna key="lanna" />}
           {ready && phase === "intro" && (
             <motion.section key="intro" className="intro" exit={{ opacity: 1, transition: { duration: 0.5 } }}>
               <Letters text={card.introTitle} />
-              <Ticket label={card.startLabel} onClick={start} />
-              <motion.p initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0, transition: { delay: 1.7 } }} exit={{ opacity: 0 }}>{remain ? `อีก ${Math.floor(remain / 60)}:${String(remain % 60).padStart(2, "0")} นาที จะถึงปี ${card.year} เปิดหน้านี้รอนับพร้อมกันได้เลย` : "แตะท้องฟ้าเพื่อจุดพลุ"}</motion.p>
+              <AnimatePresence mode="wait" propagate>
+                {locked ? lock !== null && (
+                  <motion.div key="wait" className="wait" initial={{ opacity: 0, y: 40, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 1.5, filter: "blur(10px)", transition: { duration: 0.4 } }} transition={{ type: "spring", stiffness: 160, damping: 17 }}>
+                    <p>เปิดให้เข้าในอีก</p>
+                    <Digits text={hms(lock)} />
+                    <p>เข้าได้ตั้งแต่ {OPEN_AT} น. คืนวันที่ 31 ธันวาคม</p>
+                    <p>ระหว่างรอ แตะท้องฟ้าเพื่อจุดพลุได้</p>
+                  </motion.div>
+                ) : (
+                  <motion.div key="open" className="open" exit={{ opacity: 1, transition: { duration: 0.5 } }}>
+                    <Ticket label={card.startLabel} onClick={start} />
+                    {remain && <motion.p initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0, transition: { delay: 1.7 } }} exit={{ opacity: 0 }}>{`อีก ${Math.floor(remain / 60)}:${String(remain % 60).padStart(2, "0")} นาที จะถึงปี ${card.year} เปิดหน้านี้รอนับพร้อมกันได้เลย`}</motion.p>}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </motion.section>
           )}
           {ready && phase === "live" && remain && (

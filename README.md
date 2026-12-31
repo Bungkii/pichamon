@@ -10,6 +10,7 @@
 - เพลงหลัง Goodnight: `bgm` ใน `lib/card.config.ts` ถ้าเปลี่ยนเพลงต้องวัด `first` (จังหวะแรกของห้อง) กับ `beat` ใหม่ ทุกฉากอิงสองค่านี้
 - ข้อความในจดหมายและชื่อ: `card.json` (แต่ละบรรทัดใน `body` คือหนึ่งย่อหน้า)
 - จังหวะและความดังเพลง: `lib/card.config.ts`
+- ล็อกจนถึง 23:50: ก่อนหน้านั้นเห็นแค่หน้ารอ เปลี่ยนได้ที่ `openMinutes` ใน `lib/card.config.ts` ดูทั้งเว็บก่อนเวลาในเครื่องได้ที่ `/?live=300` (`?live=` กับ `?scene=` ใช้ได้เฉพาะ `npm run dev`)
 - นับถอยหลังสด: เปิดหน้าเว็บช่วง 23:59 ของคืนสิ้นปี จะนับตามเวลา time1.nimt.or.th ผ่าน `/api/time` ลองก่อนได้ที่ `/?live=20`
 - เปิดตรงฉาก: `/?scene=flight` (intro, countdown, letter1, fold1, flight, clip, letter2, write, fold2, launch, finale, end)
 - เพิ่มรูปหลัง build แล้วต้อง build ใหม่
