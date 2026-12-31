@@ -25,6 +25,16 @@ export const POSE = {
   away: aim(new THREE.Vector3(0, 0.32, -1), new THREE.Vector3(0, 1, 0.32)),
 };
 
+/** ความละเอียดของแต่ละระดับ [ภาพรวม, ชั้นพลุ, ความหนาแน่นประกาย] เครื่องไหนไม่ทันจะลดลงทีละระดับ */
+const LEVELS = [[2, 1.5, 1], [1, 1, 0.85], [0.85, 0.8, 0.65], [0.7, 0.6, 0.5]];
+const BEAMS = `vec3 beams(vec2 uv){ if(uBeam<.003) return vec3(0.); vec3 c=vec3(0.);
+          for(int i=0;i<8;i++){ float f=float(i), sd=f<4.?-1.:1., n=mod(f,4.);
+            vec2 p=(uv-vec2(.5+sd*(.07+n*.125),H+.07))*vec2(uAsp,1.); if(p.y<=0.) continue;
+            float a=sd*(.16+.34*sin(uSweep+n*.55)), d=atan(p.x,p.y)-a, l=length(p);
+            vec3 k=mod(n,3.)<.5?vec3(1.,.72,.34):mod(n,3.)<1.5?vec3(1.,.36,.5):vec3(.62,.72,1.);
+            c+=k*(exp(-d*d*2600.)*.5+exp(-d*d*260.)*.13)*exp(-l*1.5)*smoothstep(0.,.05,p.y); }
+          return c*uBeam; }`;
+
 export class Engine {
   renderer: THREE.WebGLRenderer;
   camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
@@ -60,7 +70,8 @@ export class Engine {
   private clock = 0;
   private acc = 0;
   private slow = 0;
-  private low = false;
+  private level = 0;
+  private warm = 0;
   private mouse = new THREE.Vector2();
   private look = new THREE.Vector2();
   private frame = new Set<() => void>();
@@ -76,15 +87,16 @@ export class Engine {
     this.sky.add(this.lanterns.points, this.fireworks.points);
     const city = tex(drawCity()); city.wrapS = THREE.RepeatWrapping;
     this.blur = new THREE.ShaderMaterial({
-      depthTest: false, uniforms: { t: { value: null }, d: { value: new THREE.Vector2() } }, vertexShader: quadVS,
-      fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 d;
-        void main(){ vec3 c=texture2D(t,vUv).rgb*.2; for(int i=1;i<6;i++){ float f=float(i); float w=.2*exp(-f*f*.09); c+=(texture2D(t,vUv+d*f).rgb+texture2D(t,vUv-d*f).rgb)*w*.8; } gl_FragColor=vec4(c*.62,1.); }`,
+      depthTest: false, uniforms: { t: { value: null }, d: { value: new THREE.Vector2() }, uAsp: { value: 1 }, uBeam: { value: 0 }, uSweep: { value: 0 } }, vertexShader: quadVS,
+      fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 d; uniform float uAsp,uBeam,uSweep; const float H=${HORIZON};
+        ${BEAMS}
+        void main(){ vec3 c=texture2D(t,vUv).rgb*.2; for(int i=1;i<6;i++){ float f=float(i); float w=.2*exp(-f*f*.09); c+=(texture2D(t,vUv+d*f).rgb+texture2D(t,vUv-d*f).rgb)*w*.8; } gl_FragColor=vec4(c*.62+beams(vUv)*.87,1.); }` // ลำแสงฟุ้งอยู่แล้ว วาดในชั้นละเอียดต่ำพอ,
     });
     this.comp = new THREE.ShaderMaterial({
       depthTest: false,
-      uniforms: { tSky: { value: this.rtSky.texture }, tGlow: { value: this.rtB.texture }, tCity: { value: city }, uAsp: { value: 1 }, uTime: { value: 0 }, uScroll: { value: 0 }, uCity: { value: 1 }, uFlash: { value: 0 }, uLook: { value: this.look }, uBeam: { value: 0 }, uSweep: { value: 0 } },
+      uniforms: { tSky: { value: this.rtSky.texture }, tGlow: { value: this.rtB.texture }, tCity: { value: city }, uAsp: { value: 1 }, uTime: { value: 0 }, uScroll: { value: 0 }, uCity: { value: 1 }, uFlash: { value: 0 }, uLook: { value: this.look } },
       vertexShader: quadVS,
-      fragmentShader: `varying vec2 vUv; uniform sampler2D tSky,tGlow,tCity; uniform float uAsp,uTime,uScroll,uCity,uFlash,uBeam,uSweep; uniform vec2 uLook;
+      fragmentShader: `varying vec2 vUv; uniform sampler2D tSky,tGlow,tCity; uniform float uAsp,uTime,uScroll,uCity,uFlash; uniform vec2 uLook;
         const float H=${HORIZON}, CH=.215;
         float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
         float ns(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
@@ -93,32 +105,25 @@ export class Engine {
         vec3 bg(float y){ float d=y-H; return vec3(.012,.012,.02)+vec3(.15,.085,.03)*exp(-d*6.5)*uCity+vec3(.05,.02,.03)*exp(-d*2.)*uCity; }
         vec3 stars(vec2 uv){ vec2 g=vec2(uv.x*uAsp,uv.y)*46.+uLook*.12+vec2(uScroll*8.,0.); vec2 i=floor(g); float r=h2(i); if(r<.86) return vec3(0.);
           vec2 c=vec2(h2(i+3.),h2(i+7.))*.7+.15; float d=length(fract(g)-c); return vec3(1.,.93,.82)*smoothstep(.055,.0,d)*(.35+.65*sin(uTime*(1.+r*3.)+r*90.)*.5+.3)*smoothstep(H,.55,uv.y); }
-        vec3 beams(vec2 uv){ if(uBeam<.003) return vec3(0.); vec3 c=vec3(0.);
-          for(int i=0;i<8;i++){ float f=float(i), sd=f<4.?-1.:1., n=mod(f,4.);
-            vec2 p=(uv-vec2(.5+sd*(.07+n*.125),H+.07))*vec2(uAsp,1.); if(p.y<=0.) continue;
-            float a=sd*(.16+.34*sin(uSweep+n*.55)), d=atan(p.x,p.y)-a, l=length(p);
-            vec3 k=mod(n,3.)<.5?vec3(1.,.72,.34):mod(n,3.)<1.5?vec3(1.,.36,.5):vec3(.62,.72,1.);
-            c+=k*(exp(-d*d*2600.)*.5+exp(-d*d*260.)*.13)*exp(-l*1.5)*smoothstep(0.,.05,p.y); }
-          return c*uBeam; }
         vec3 krathong(vec2 uv){ vec3 c=vec3(0.); // กระทงลอยบนน้ำ เทียนวูบไหว
           for(int i=0;i<14;i++){ float f=float(i), z=.16+.74*fract(f*.618), k=.35+z; vec2 o=vec2(fract(f*.377+uTime*.0035*k)*1.16-.08,H*(1.-z)+sin(uTime*.9+f)*.0012);
-            vec2 p=(uv-o)*vec2(uAsp,1.)/k; float fl=.8+.2*sin(uTime*(6.+f*.3)+f*9.);
+            vec2 p=(uv-o)*vec2(uAsp,1.)/k; if(abs(p.x)>.075||abs(p.y)>.1) continue; float fl=.8+.2*sin(uTime*(6.+f*.3)+f*9.);
             float cup=smoothstep(.0145,.011,length(p*vec2(.62,1.5)+vec2(0.,-.001))), pet=.5+.5*sin(p.x*900.);
             c+=mix(vec3(.1,.3,.12),vec3(.9,.32,.42),pet)*cup*.55; c+=vec3(1.5,.85,.35)*fl*(exp(-dot(p-vec2(0.,.015),p-vec2(0.,.015))*26000.)*1.7+exp(-dot(p,p)*900.)*.24+exp(-p.x*p.x*9000.-abs(p.y+.02)*46.)*step(p.y,0.)*.3); }
           return c; }
         void main(){
           vec2 uv=vUv; vec3 col;
           if(uv.y>H){
-            vec3 L=light(uv)+beams(uv); vec4 c=city(uv.x,(uv.y-H)/CH);
+            vec3 L=light(uv); vec4 c=city(uv.x,(uv.y-H)/CH);
             vec3 cc=c.rgb*vec3(1.12,1.,.82)*(.2+1.75*uCity)+texture2D(tGlow,uv).rgb*.35*c.a;
             col=mix(bg(uv.y)+stars(uv)+L,cc+L*.75,c.a);
             col+=vec3(1.,.62,.25)*.13*exp(-(uv.y-H)*34.)*uCity;
           } else {
             float d=(H-uv.y)/H; float r=(ns(vec2(uv.x*uAsp*26.,d*70.-uTime*1.3))-.5)+(ns(vec2(uv.x*uAsp*70.,d*150.+uTime*2.))-.5)*.5;
             float x=uv.x+r*(.004+.022*d)/uAsp; vec3 a=vec3(0.);
-            for(int i=0;i<9;i++){ float v=d*(.12+float(i)*.115)+r*.05; vec4 c=city(x,v); a+=c.rgb*c.a; }
-            a=a/9.*(.12+.95*uCity)*vec3(1.25,.92,.55)*(1.35-.75*d);
-            vec3 f=light(vec2(x+r*.012,H+d*.72+r*.03))*.55+texture2D(tGlow,vec2(x,H+d*.72)).rgb*.7+beams(vec2(x,H+d*.72))*.45;
+            for(int i=0;i<6;i++){ float v=d*(.12+float(i)*.184)+r*.05; vec4 c=city(x,v); a+=c.rgb*c.a; }
+            a=a/6.*(.12+.95*uCity)*vec3(1.25,.92,.55)*(1.35-.75*d);
+            vec3 f=light(vec2(x+r*.012,H+d*.72+r*.03))*.55+texture2D(tGlow,vec2(x,H+d*.72)).rgb*.65;
             col=vec3(.012,.009,.008)+a*(.55+.9*ns(vec2(uv.x*uAsp*40.,d*46.-uTime*.9)))+f*(.45+.9*ns(vec2(uv.x*uAsp*34.,d*60.+uTime)));
             col+=vec3(1.,.6,.22)*.22*exp(-d*22.)*uCity+krathong(uv)*(.35+.65*uCity);
           }
@@ -166,10 +171,12 @@ export class Engine {
   get paperW() { return Math.min((VH * 0.7) / 1.85, this.vw * 0.7); }
 
   private resize() {
-    const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1, d = Math.min(window.devicePixelRatio || 1, 2);
+    const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1, dpr = window.devicePixelRatio || 1, [full, sky, dense] = LEVELS[this.level];
+    // จอใหญ่จำกัดจำนวนพิกเซลไว้ด้วย
+    const d = Math.min(dpr, full, Math.sqrt(2.8e6 / (w * h))), k = Math.min(d, sky, Math.sqrt(1.5e6 / (w * h)));
     this.renderer.setPixelRatio(d); this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-    const k = Math.min(d, this.low ? 1 : 1.5); this.renderer.setPixelRatio(this.low ? Math.min(d, 1.25) : d); this.rtSky.setSize(w * k, h * k); this.rtA.setSize((w * k) / 4, (h * k) / 4); this.rtB.setSize((w * k) / 4, (h * k) / 4);
-    this.comp.uniforms.uAsp.value = w / h;
+    this.fireworks.density = dense; this.rtSky.setSize(w * k, h * k); this.rtA.setSize((w * k) / 4, (h * k) / 4); this.rtB.setSize((w * k) / 4, (h * k) / 4);
+    this.comp.uniforms.uAsp.value = this.blur.uniforms.uAsp.value = w / h;
   }
   private move = (e: PointerEvent) => { if (e.pointerType === "mouse") this.mouse.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1); };
 
@@ -194,7 +201,7 @@ export class Engine {
   curtain(dur: number) { this.fireworks.curtain(this.fz.w * 1.05, this.fz.h * 0.5, dur); }
   tap(cx: number, cy: number) {
     const x = (cx / this.el.clientWidth) * 2 - 1, y = 1 - (cy / this.el.clientHeight) * 2;
-    if (y > -0.45) this.shoot({ x, y, power: 0.9, heart: Math.random() < 0.25 });
+    if (y > -0.45) this.shoot({ x, y, power: 0.9, heart: Math.random() < 0.04 });
   }
   flash(v: number) { if (!this.calm) gsap.fromTo(this.s, { flash: v }, { flash: 0, duration: 1.1, ease: "power2.out", overwrite: "auto" }); }
 
@@ -239,11 +246,16 @@ export class Engine {
     this.raf = requestAnimationFrame(this.tick);
     const real = Math.min(0.5, (now - (this.clock || now)) / 1000), dt = Math.min(0.05, real); this.clock = now;
     const s = this.s, t = now / 1000, r = this.renderer, px = this.rtSky.height / 1000 * Math.min(1.25, 0.8 + this.aspect * 0.25);
-    if (s.auto) { this.acc += dt; if (this.acc > s.auto) { this.acc = -Math.random() * s.auto * 0.6; const o = { heart: Math.random() < 0.1 }; this.fireworks.after(this.onBeat?.(RISE) ?? 0, () => this.shoot(o)); } }
+    if (s.auto) { this.acc += dt; if (this.acc > s.auto) { this.acc = -Math.random() * s.auto * 0.6; const o = { heart: Math.random() < 0.02 }; this.fireworks.after(this.onBeat?.(RISE) ?? 0, () => this.shoot(o)); } }
     // เครื่องที่ช้าต่อเนื่องลดความละเอียดเอง ภาพจะได้ไม่กระตุก
-    if (!this.low && !document.hidden) { this.slow = Math.max(0, this.slow + (real > 0.028 && real < 0.2 ? real : -real * 1.5)); if (this.slow > 1.6) { this.low = true; this.fireworks.density = 0.55; this.resize(); } }
+    // เฉลี่ยราวหนึ่งวินาที ต่ำกว่า 50 เฟรมต่อวินาทีแล้วลดหนึ่งระดับ (เว้นช่วงเปิดเว็บและตอนสลับแท็บ)
+    if (document.hidden || real > 0.25) { this.warm = 0; this.slow = 0.0125; }
+    else if ((this.warm += real) > 1) {
+      this.slow += (real - this.slow) * Math.min(1, real * 1.6);
+      if (this.slow > 0.02 && this.warm > 2.2 && this.level < LEVELS.length - 1) { this.level++; this.warm = 0; this.slow = 0.0125; this.resize(); }
+    }
     if (s.stars && Math.random() < dt * s.stars) this.fireworks.star(this.fz.w);
-    this.lanterns.update(dt, s.lantern, s.crowd * (this.low ? 0.5 : 1) * Math.min(1, 0.4 + this.aspect * 0.4), this.aspect, this.rtSky.height / 1000);
+    this.lanterns.update(dt, s.lantern, s.crowd * [1, 0.9, 0.7, 0.5][this.level] * Math.min(1, 0.4 + this.aspect * 0.4), this.aspect, this.rtSky.height / 1000);
     this.fireworks.update(real, px); // เวลาจริง พลุจึงไม่หลุดบีตตอนเครื่องสะดุด
     this.texts.forEach((x) => { x.u.uTime.value = t; x.u.uPx.value = px * 1.05; });
 
@@ -269,11 +281,11 @@ export class Engine {
     }
     this.frame.forEach((f) => f());
 
-    const u = this.comp.uniforms; u.uTime.value = t % 1000; u.uScroll.value = s.scroll; const beat = this.calm ? 0 : this.pulse?.() ?? 0; u.uCity.value = s.city * (1 + beat * 0.16); u.uBeam.value = s.beam * (0.7 + beat * 0.55); u.uSweep.value = this.sweep?.() ?? t * 0.98; u.uFlash.value = s.flash;
+    const u = this.comp.uniforms; u.uTime.value = t % 1000; u.uScroll.value = s.scroll; const beat = this.calm ? 0 : this.pulse?.() ?? 0; u.uCity.value = s.city * (1 + beat * 0.16); u.uFlash.value = s.flash;
     r.setRenderTarget(this.rtSky); r.setClearColor(0, 1); r.clear(); r.render(this.sky, this.camera);
-    const b = this.blur.uniforms; this.quad.material = this.blur;
+    const b = this.blur.uniforms; this.quad.material = this.blur; b.uBeam.value = 0; b.uSweep.value = this.sweep?.() ?? t * 0.98;
     b.t.value = this.rtSky.texture; b.d.value.set(1.15 / this.rtA.width, 0); r.setRenderTarget(this.rtA); r.render(this.quad, this.quadCam);
-    b.t.value = this.rtA.texture; b.d.value.set(0, 1.15 / this.rtA.height); r.setRenderTarget(this.rtB); r.render(this.quad, this.quadCam);
+    b.uBeam.value = s.beam * (0.7 + beat * 0.55); b.t.value = this.rtA.texture; b.d.value.set(0, 1.15 / this.rtA.height); r.setRenderTarget(this.rtB); r.render(this.quad, this.quadCam);
     r.setRenderTarget(null); r.clear(); this.quad.material = this.comp; r.render(this.quad, this.quadCam);
     r.clearDepth(); r.render(this.fg, this.camera);
   };

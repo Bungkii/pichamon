@@ -6,7 +6,7 @@ import { useBeat } from "./beat";
 import type { Engine } from "@/lib/engine";
 
 /** กรอบเขียนที่วางทับกระดาษ 3 มิติพอดี */
-export default function WriteCard({ engine, onDone, onSkip }: { engine: Engine; onDone: (message: string, name: string) => void; onSkip: () => void }) {
+export default function WriteCard({ engine, onDone }: { engine: Engine; onDone: (message: string, name: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [message, setMessage] = useState(""), [name, setName] = useState(""), [state, setState] = useState<"idle" | "busy" | "error">("idle");
   const w = card.wish, [bar, shake] = useAnimate<HTMLDivElement>(), glow = useBeat(1, message.trim() ? 1.06 : 1);
@@ -38,9 +38,7 @@ export default function WriteCard({ engine, onDone, onSkip }: { engine: Engine; 
           <motion.p role="status" key={state === "error" ? "e" : "n"} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.16 }}>{state === "error" ? "ส่งไม่สำเร็จ ลองกดส่งอีกครั้ง" : w.note}</motion.p>
         </AnimatePresence>
         <motion.div style={{ scale: glow }}><motion.button layout className="primary" whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.9 }} disabled={!message.trim() || state === "busy"}>{state === "busy" ? "กำลังส่ง…" : w.button}</motion.button></motion.div>
-        {state === "error"
-          ? <motion.button key="up" type="button" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} whileTap={{ scale: 0.9 }} onClick={() => onDone(message, name)}>ส่งขึ้นฟ้าโดยไม่บันทึก</motion.button>
-          : <motion.button key="skip" type="button" whileTap={{ scale: 0.9 }} onClick={onSkip}>ไม่เขียน</motion.button>}
+        {state === "error" && <motion.button key="up" type="button" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} whileTap={{ scale: 0.9 }} onClick={() => onDone(message, name)}>ส่งขึ้นฟ้าโดยไม่บันทึก</motion.button>}
       </motion.div>
     </motion.form>
   );

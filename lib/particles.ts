@@ -140,7 +140,7 @@ export type Glyph = { ch: string; color: number[]; x: number; y: number; size: n
 /** ตัวอักษรจากจุดแสง: uForm และ uOut เป็นวินาที ให้ GSAP คุม */
 export class GlyphText {
   points: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  u = { uForm: { value: 0 }, uOut: { value: 0 }, uTime: { value: 0 }, uPx: { value: 1 } };
+  u = { uForm: { value: 0 }, uOut: { value: 0 }, uTime: { value: 0 }, uPx: { value: 1 }, uWin: { value: new THREE.Vector2(0, 99) } }; // uWin = [กลาง, ครึ่งความสูง] ของช่องที่มองเห็น
 
   constructor(glyphs: Glyph[], font: string, step = 3.6) {
     const c = document.createElement("canvas"); c.width = 300; c.height = 340;
@@ -164,7 +164,7 @@ export class GlyphText {
     geo.setAttribute("aSeed", new THREE.Float32BufferAttribute(sd, 1));
     const m = new THREE.ShaderMaterial({
       transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: this.u,
-      vertexShader: `attribute vec3 aCen,aColor; attribute float aSeed; uniform float uForm,uOut,uTime,uPx; varying vec4 vC;
+      vertexShader: `attribute vec3 aCen,aColor; attribute float aSeed; uniform float uForm,uOut,uTime,uPx; uniform vec2 uWin; varying vec4 vC;
         void main(){
           float t=clamp((uForm-aCen.z)/.55,0.,1.), e=1.-pow(1.-t,4.);
           vec3 p=mix(vec3(aCen.xy,0.),position,mix(.12,1.,e));
@@ -173,7 +173,7 @@ export class GlyphText {
           p.xy+=dir*uOut*(.25+aSeed*.5); p.y-=uOut*uOut*.5;
           float tw=.72+.38*sin(uTime*(5.+aSeed*6.)+aSeed*80.);
           vec3 col=mix(mix(vec3(1.5,1.4,1.2),aColor,smoothstep(.3,1.,t)),vec3(.75,.16,.08),clamp(uOut*1.4,0.,.8));
-          vC=vec4(col,step(.001,t)*tw*pow(max(0.,1.-uOut),1.6));
+          vC=vec4(col,step(.001,t)*tw*pow(max(0.,1.-uOut),1.6)*smoothstep(uWin.y,uWin.y*.8,abs((modelMatrix*vec4(position,1.)).y-uWin.x)));
           vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv;
           gl_PointSize=max(1.6,uPx*(4.4+aSeed*2.6)*10./-mv.z);
         }`,
