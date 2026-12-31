@@ -45,6 +45,7 @@ export default function Experience({ media }: { media: Media[] }) {
   const [source, setSource] = useState<Source | null>(null), [remain, setRemain] = useState<number | null>(null), [sound, setSound] = useState(false);
   const [lock, setLock] = useState<number | null>(null), locked = lock === null || lock > 0; // วินาทีก่อนเปิดให้เข้า, null = ยังเช็กเวลาไม่เสร็จ
   const toHit = useRef<() => number>(() => 0); // อีกกี่วินาทีคลิปจะกระแทกจอ
+  const hurry = useRef<(() => void) | null>(null); // แตะระหว่างที่กำลังเขียน = เขียนให้จบทันที
   const wrote = useRef(false); // จดหมายที่จะส่งขึ้นฟ้าเป็นแผ่นที่เขาเขียนเองหรือไม่
   const next = useCallback(() => setPhase((p) => p === "live" ? "letter1" : ORDER[Math.min(ORDER.length - 1, ORDER.indexOf(p) + 1)]), []);
 
@@ -105,6 +106,15 @@ export default function Experience({ media }: { media: Media[] }) {
     // สั่งเสียงกระแทกล่วงหน้า ให้ลงบนบีตเป๊ะไม่ขึ้นกับเฟรมภาพ
     const thump = (tl: gsap.core.Timeline, at: number, pan: number, power: number) => { const d = Math.min(LEAD, at); return tl.call(() => a.boom(pan, power, d), [], at - d); };
     const bar = card.bgm.beat * 4;
+    // ค่อยๆ เขียนจดหมายตามเพลง บรรทัดใหม่เริ่มตรงบีต
+    const write = (tl: gsap.core.Timeline, i: number, at: number) => {
+      const n = e.inkBeats(i), ink = e.paper.ink; if (!n) return tl;
+      return tl.call(() => { hurry.current = () => {
+        hurry.current = null; if (ticker) gsap.ticker.remove(ticker);
+        gsap.to(ink, { value: n, duration: 0.5, ease: "power1.in", onComplete: () => { if (!off) { ink.value = 1e3; setFoldFor(phase); } } });
+      }; }, [], at).fromTo(ink, { value: 0 }, { value: n, duration: n * card.bgm.beat, ease: "none", immediateRender: false }, at)
+        .call(() => { hurry.current = null; ink.value = 1e3; });
+    };
     const s = e.s, small = e.aspect < 1;
     setFoldFor(null); setClipOn(false);
     e.fireworks.clearQueue(); e.clearTexts(); e.showMonths(phase === "flight");
@@ -188,13 +198,13 @@ export default function Experience({ media }: { media: Media[] }) {
         });
       }
       if (phase === "letter1") {
-        s.auto = 1.5; s.power = 0.7; e.setLetter(0); e.resetPaper(true);
+        s.auto = 1.5; s.power = 0.7; e.blankLetter(0); e.resetPaper(true);
         const land = wait(1.4, 4);
-        follow(gsap.timeline({ onComplete: () => setFoldFor(phase) })
+        follow(write(gsap.timeline({ onComplete: () => setFoldFor(phase) })
           .fromTo(g.scale, { x: 0.03, y: 0.03, z: 0.03 }, { x: W, y: W, z: W, duration: land, ease: "back.out(1.15)" }, 0)
           .fromTo(g.position, { x: small ? 0.3 : 1.1, y: 2.1, z: -3 }, { ...mid, duration: land, ease: "power2.out" }, 0)
           .fromTo(g.rotation, { x: 3, y: -11, z: 1.2 }, { x: 0, y: 0, z: 0, duration: land, ease: "power2.out" }, 0)
-          .to({}, { duration: 0.01 }, land + bar));
+          .to({}, { duration: 0.01 }, land + bar), 0, land));
       }
       if (phase === "fold1" || phase === "fold2") {
         e.setLetter(phase === "fold1" ? 0 : wrote.current ? 2 : 1); e.resetPaper(true); s.auto = phase === "fold1" ? 2.6 : 0;
@@ -258,16 +268,16 @@ export default function Experience({ media }: { media: Media[] }) {
         if (!g.visible || Math.abs(g.position.y + 1.15) > 0.6) { e.resetPaper(true, true); }
         const f = e.paper.fold;
         const b0 = wait(1.1, 4), B = card.bgm.beat; // คลี่ทีละทบ ทบละบีต
-        follow(gsap.timeline({ onComplete: () => setFoldFor(phase) })
+        follow(write(gsap.timeline({ onComplete: () => setFoldFor(phase) })
           .to(g.position, { x: e.foldedX(), y: mid.y, z: 0, duration: 1.1, ease: "power2.inOut" }, 0)
           .to(g.scale, { x: W, y: W, z: W, duration: 1.1, ease: "power2.inOut" }, 0)
           .add(e.turnTo(POSE.flat, { duration: 1.1, ease: "power2.inOut" }), 0)
           .to(f, { wing: 1, half: 1, duration: 0.6 }, 0.2)
-          .call(() => e.setLetter(1), [], b0 - 0.02).call(() => a.paper(), [], b0)
+          .call(() => e.blankLetter(1), [], b0 - 0.02).call(() => a.paper(), [], b0)
           .to(f, { wing: 0, duration: B, ease: "power2.inOut" }, b0)
           .to(f, { half: 0, duration: B, ease: "power2.inOut" }, b0 + B).to(g.position, { x: 0, duration: B, ease: "power2.inOut" }, b0 + B)
           .to(f, { left: 0, duration: B, ease: "power2.inOut" }, b0 + 2 * B).to(f, { right: 0, duration: B, ease: "power2.inOut" }, b0 + 3 * B)
-          .to(s, { bob: 1, duration: 0.5 }, b0 + 4 * B).to({}, { duration: 0.01 }, b0 + 6 * B));
+          .to(s, { bob: 1, duration: 0.5 }, b0 + 4 * B).to({}, { duration: 0.01 }, b0 + 6 * B), 1, b0 + 4 * B));
       }
       if (phase === "write") { // พลิกกระดาษเป็นแผ่นเปล่า
         wrote.current = false; s.auto = 3.5; s.power = 0.55; s.bob = 0; e.setLetter(1); e.resetPaper(true);
@@ -329,7 +339,7 @@ export default function Experience({ media }: { media: Media[] }) {
         [0, -0.55, 0.55].forEach((x, i) => gsap.delayedCall(w + i * card.bgm.beat, () => e.shoot({ x, y: 0.4, heart: true, color: RED, power: 1.05 })));
       }
     });
-    return () => { off = true; if (ticker) gsap.ticker.remove(ticker); ctx.kill(); if (stage.current) gsap.set(stage.current, { clearProps: "transform" }); };
+    return () => { off = true; hurry.current = null; gsap.killTweensOf(e.paper.ink); if (ticker) gsap.ticker.remove(ticker); ctx.kill(); if (stage.current) gsap.set(stage.current, { clearProps: "transform" }); };
   }, [phase, ready, next, media]);
 
   const unlock = async () => {
@@ -343,7 +353,7 @@ export default function Experience({ media }: { media: Media[] }) {
   const tap = (ev: React.PointerEvent) => {
     if ((ev.target as HTMLElement).closest(".controls")) unlock();
     if ((ev.target as HTMLElement).closest("button,input,textarea,.write,.polaroid") || phase === "countdown") return;
-    unlock(); if (phase === "intro" && lock) eng.current?.tap(ev.clientX, ev.clientY); // จุดพลุเล่นได้เฉพาะตอนรอเปิด
+    hurry.current?.(); unlock(); if (phase === "intro" && lock) eng.current?.tap(ev.clientX, ev.clientY); // จุดพลุเล่นได้เฉพาะตอนรอเปิด
   };
   const e = eng.current, a = snd.current;
 

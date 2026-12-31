@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { IH, IW, PAPER, type Ink } from "./letterCanvas";
 
 /** กระดาษกว้าง 1 สูง 1.85 พับตามรอยจริง: มุมซ้าย มุมขวา ครึ่ง ปีก */
 export const TOP = 0.925, WING = 0.25;
@@ -33,14 +34,22 @@ export class Paper {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uv), 2));
+    const paper = [1, 3, 5].map((i) => (parseInt(PAPER.slice(i, i + 2), 16) / 255).toFixed(4)).join(",");
     const mat = new THREE.ShaderMaterial({
       side: THREE.DoubleSide, alphaToCoverage: true,
-      uniforms: { tFront: { value: front }, tBack: { value: back }, uLight: { value: 1 } },
+      uniforms: { tFront: { value: front }, tBack: { value: back }, uLight: { value: 1 }, tInk: { value: null as THREE.Texture | null }, uInk: { value: 1e3 } },
       vertexShader: `varying vec2 vUv; varying vec3 vP;
         void main(){ vUv=uv; vec4 p=modelViewMatrix*vec4(position,1.); vP=p.xyz; gl_Position=projectionMatrix*p; }`,
-      fragmentShader: `uniform sampler2D tFront,tBack; uniform float uLight; varying vec2 vUv; varying vec3 vP;
+      fragmentShader: `uniform sampler2D tFront,tBack; uniform sampler2D tInk; uniform float uLight,uInk; varying vec2 vUv; varying vec3 vP;
         void main(){
           vec4 f=texture2D(tFront,vUv), b=texture2D(tBack,vUv);
+          if(uInk<999.){ // หมึกที่ปากกายังลากไปไม่ถึงให้เห็นเป็นกระดาษเปล่า
+            vec2 r=floor(texture2D(tInk,vec2(vUv.x,1.-vUv.y)).rg*255.+.5); float t=(r.x*256.+r.y)/512., k=uInk-t; vec3 paper=vec3(${paper});
+            if(t>0.){ // หมึกเปียกออกทองแล้วค่อยๆ แห้งเป็นสีเข้ม
+              vec3 wet=(paper-f.rgb)*vec3(.95,.5,.05)*exp(-max(k,0.)*1.1);
+              f.rgb=mix(paper,f.rgb+wet,smoothstep(0.,.07,k));
+            }
+          }
           vec4 c=gl_FrontFacing?f:b;
           if(c.a<.4) discard;
           vec3 n=normalize(cross(dFdx(vP),dFdy(vP)));
@@ -52,7 +61,15 @@ export class Paper {
     this.mesh.frustumCulled = false;
   }
 
-  setFront(t: THREE.Texture) { this.mesh.material.uniforms.tFront.value = t; }
+  setFront(t: THREE.Texture) { this.mesh.material.uniforms.tFront.value = t; this.ink.value = 1e3; }
+  /** จังหวะที่ปากกาเขียนมาถึง (1000 = เห็นครบทั้งแผ่น) */
+  get ink() { return this.mesh.material.uniforms.uInk as { value: number }; }
+  /** ซ่อนตัวหนังสือไว้รอเขียน แล้วเลื่อน ink จาก 0 ถึง ink.beats */
+  blank(ink: Ink) {
+    const u = this.mesh.material.uniforms; u.tInk.value?.dispose();
+    const t = new THREE.DataTexture(ink.map, IW, IH, THREE.RGFormat); t.unpackAlignment = 1; t.needsUpdate = true;
+    u.tInk.value = t; u.uInk.value = 0;
+  }
 
   update() {
     const f = this.fold, key = `${f.left}|${f.right}|${f.half}|${f.wing}`;

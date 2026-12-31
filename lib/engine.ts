@@ -2,7 +2,7 @@ import * as THREE from "three";
 import gsap from "gsap";
 import { card } from "./card.config";
 import { drawCity } from "./city";
-import { drawBack, drawLetter } from "./letterCanvas";
+import { drawBack, drawLetter, type Ink } from "./letterCanvas";
 import { Paper } from "./paper";
 import { Fireworks, GlyphText, Lanterns, GOLD, RED, RISE, ROSE, WHITE, type Glyph, type Kind } from "./particles";
 import { drawPolaroid, WINDOW, type Media } from "./polaroid";
@@ -54,6 +54,7 @@ export class Engine {
   private months = new THREE.Group();
   private videos: HTMLVideoElement[] = [];
   private letters: THREE.Texture[] = [];
+  private inks: Ink[] = [];
   private texts = new Set<GlyphText>();
   private raf = 0;
   private clock = 0;
@@ -135,7 +136,7 @@ export class Engine {
 
   async load() {
     const { script, hand } = this.fonts;
-    this.letters = card.letters.map((l) => tex(drawLetter(l, `${card.fromLabel} ${card.from}`, `${card.toLabel} ${card.to}`, script, hand)));
+    this.letters = card.letters.map((l, i) => { const d = drawLetter(l, `${card.fromLabel} ${card.from}`, `${card.toLabel} ${card.to}`, script, hand); this.inks[i] = d.ink; return tex(d.c); });
     this.paper = new Paper(this.letters[0], tex(drawBack())); this.paperGroup.add(this.paper.mesh);
     await Promise.all(card.months.map(async (name, i) => {
       const m = this.media[i % this.media.length];
@@ -207,9 +208,13 @@ export class Engine {
     if (body.length > 8) body.push(body.splice(7).join(" "));
     await document.fonts.load(`400 40px ${hand}`, message + name).catch(() => {});
     this.letters[2]?.dispose();
-    this.letters[2] = tex(drawLetter({ title: card.wish.title, body }, name.trim() ? `${card.fromLabel} ${name}` : "", "", script, hand));
+    this.letters[2] = tex(drawLetter({ title: card.wish.title, body }, name.trim() ? `${card.fromLabel} ${name}` : "", "", script, hand).c);
   }
   setLetter(i: number) { this.paper.setFront(this.letters[i]); }
+  /** ใส่จดหมายแบบยังไม่มีตัวหนังสือ รอให้ค่อยๆ เขียน */
+  blankLetter(i: number) { this.setLetter(i); if (!this.calm) this.paper.blank(this.inks[i]); }
+  /** จำนวนบีตที่ใช้เขียนจดหมายทั้งแผ่น */
+  inkBeats(i: number) { return this.calm ? 0 : this.inks[i].beats; }
   center() { return { x: 0, y: VH * 0.025, z: 0 }; }
   foldedX() { return -0.25 * this.paperW; }
   resetPaper(visible: boolean, folded = false) {

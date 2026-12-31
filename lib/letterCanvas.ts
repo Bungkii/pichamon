@@ -1,6 +1,9 @@
 import { card, type Letter } from "./card.config";
 
-export const PW = 1000, PH = 1850;
+export const PW = 1000, PH = 1850, PAPER = "#efe4c9";
+/** แผนที่เวลาเขียน: หมึกแต่ละจุดโผล่จังหวะไหน (0 = ไม่ใช่ตัวหนังสือ) และจำนวนจังหวะรวม */
+export type Ink = { map: Uint8Array; beats: number };
+export const IW = PW / 2, IH = PH / 2;
 type G = CanvasRenderingContext2D;
 
 function outline(g: G, inset: number) {
@@ -81,16 +84,34 @@ export function drawBack() {
 }
 
 export function drawLetter(l: Letter, from: string, to: string, script: string, hand: string) {
+  const map = new Uint8Array(IW * IH * 2), solid = new Uint8Array(IW * IH), k = IW / PW; let beats = 0;
+  const m = document.createElement("canvas"); m.width = IW; m.height = IH;
+  const q = m.getContext("2d", { willReadFrequently: true })!; q.scale(k, k); q.lineWidth = 7; q.lineJoin = "round";
+  // เขียนข้อความหนึ่งบรรทัด แล้วจดว่าหมึกแต่ละจุดโผล่จังหวะไหน ทุกบรรทัดเริ่มตรงบีต
+  const pen = (text: string, x: number, y: number, n: number, max?: number) => {
+    g.fillText(text, x, y, max); if (!text) return;
+    const w = Math.min(g.measureText(text).width, max ?? 1e4), left = g.textAlign === "center" ? x - w / 2 : g.textAlign === "right" ? x - w : x;
+    q.clearRect(0, 0, PW, PH); q.font = g.font; q.textAlign = g.textAlign; q.fillStyle = "#fff"; q.strokeStyle = "#f00"; q.strokeText(text, x, y, max); q.fillText(text, x, y, max);
+    const top = Math.max(0, Math.floor((y - 220) * k)), h = Math.min(IH, Math.ceil((y + 140) * k)) - top, d = q.getImageData(0, top, IW, h).data;
+    for (let i = 0; i < IW * h; i++) {
+      const o = (top * IW + i) * 2; const core = d[i * 4 + 1] > 30; // ตัวหมึกจริง (ไม่ใช่ขอบเผื่อ) มีสิทธิ์เหนือขอบเผื่อของบรรทัดก่อน
+      if (!d[i * 4 + 3] || solid[o / 2] || (!core && (map[o] || map[o + 1]))) continue;
+      if (core) solid[o / 2] = 1;
+      const u = Math.min(1, Math.max(0, ((i % IW) / k - left) / w)), t = Math.max(1, Math.round((beats + u * n) * 512)); // หน่วย 1/512 บีต
+      map[o] = t >> 8; map[o + 1] = t & 255;
+    }
+    beats += n;
+  };
   const { c, g } = sheet("#e6d8b8");
   g.globalCompositeOperation = "source-atop";
   lace(g);
-  g.fillStyle = "#efe4c9"; g.shadowColor = "rgba(90,65,30,.45)"; g.shadowBlur = 16;
+  g.fillStyle = PAPER; g.shadowColor = "rgba(90,65,30,.45)"; g.shadowBlur = 16;
   g.fillRect(142, 172, PW - 284, PH - 344); g.shadowBlur = 0; g.shadowColor = "transparent";
   bow(g, PW / 2, 100, 0.95); bow(g, PW / 2, PH - 108, 0.95);
 
   g.fillStyle = "#2c1a14"; g.textBaseline = "alphabetic"; g.textAlign = "center";
   let ts = 92; do g.font = `${ts}px ${script}, ${hand}`; while (g.measureText(l.title).width > 620 && (ts -= 2) > 30);
-  g.fillText(l.title, PW / 2, 296);
+  pen(l.title, PW / 2, 296, 4);
 
   g.textAlign = "left";
   let size = 80, lines: string[][] = [], lh = 0;
@@ -100,9 +121,13 @@ export function drawLetter(l: Letter, from: string, to: string, script: string, 
     if (lines.flat().length * lh + (lines.length - 1) * lh * 0.4 < 1060) break;
   }
   let y = 352 + size * 1.25;
-  for (const p of lines) { for (const t of p) { g.fillText(t, 180, y); y += lh; } y += lh * 0.4; }
+  const per = lines.flat().length > 14 ? 1 : 2; // จังหวะต่อบรรทัด
+  for (const p of lines) {
+    for (const t of p) { pen(t, 180, y, g.measureText(t).width < 230 ? 1 : per); y += lh; }
+    y += lh * 0.4;
+  }
 
-  g.font = `700 50px ${hand}`; g.textAlign = "left"; g.fillText(from.trim(), 190, 1610, 305);
-  g.textAlign = "right"; g.fillText(to.trim(), 810, 1610, 305);
-  return c;
+  g.font = `700 50px ${hand}`; g.textAlign = "left"; pen(from.trim(), 190, 1610, 1, 305);
+  g.textAlign = "right"; pen(to.trim(), 810, 1610, 1, 305);
+  return { c, ink: { map, beats } as Ink };
 }
