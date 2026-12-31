@@ -4,6 +4,11 @@ const MAX = 42000;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 export const GOLD = [1, 0.76, 0.36], WHITE = [1, 0.95, 0.86], RED = [1, 0.27, 0.24], ROSE = [0.95, 0.25, 0.48];
 
+/** วินาทีที่จรวดใช้ก่อนแตก */
+export const RISE = 0.85;
+/** สั่งเสียงก่อนภาพกี่วินาที (เผื่อหูฟังบลูทูธ) */
+export const LEAD = 0.3;
+
 /** พลุ: คำนวณวิถีทั้งหมดบน GPU, CPU เขียนข้อมูลแค่ตอนจุด */
 export class Fireworks {
   points: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -72,16 +77,18 @@ export class Fireworks {
   }
 
   /** จรวดพุ่งขึ้นแล้วแตก */
-  launch(x: number, y: number, z: number, color: number[], power = 1, heart = false, onBurst?: () => void) {
-    const D = 0.85, y0 = -4.2, k = 1.4, vy = ((y - y0) * k) / (1 - Math.exp(-k * D)), now = this.time;
+  launch(x: number, y: number, z: number, color: number[], power = 1, heart = false, onBurst?: () => void, onSoon?: () => void) {
+    const D = RISE, y0 = -4.2, k = 1.4, vy = ((y - y0) * k) / (1 - Math.exp(-k * D)), now = this.time;
     this.write(16, (i, put) => put([x + rnd(-0.02, 0.02), y0, z], [0, vy, 0], [1, 0.8, 0.5], [now, D + 0.12, i * 0.014, 6 - i * 0.25], [k, 0, 1 - i / 17]));
     this.queue.push({ t: now + D, fn: () => { this.burst(x, y, z, color, power, heart); onBurst?.(); } });
+    if (onSoon) this.after(D - LEAD, onSoon);
   }
 
   dust(p: THREE.Vector3, n = 3) {
     this.write(n, (_, put) => put([p.x + rnd(-0.12, 0.12), p.y + rnd(-0.08, 0.08), p.z], [rnd(-0.3, 0.3), rnd(-0.3, 0.2), 0], Math.random() < 0.5 ? GOLD : WHITE, [this.time, rnd(0.6, 1.4), 0, rnd(3, 6)], [1, 0.35, 1]));
   }
 
+  after(sec: number, fn: () => void) { this.queue.push({ t: this.time + sec, fn }); }
   clearQueue() { this.queue = []; }
 
   update(dt: number, px: number) {

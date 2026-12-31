@@ -1,8 +1,10 @@
 "use client";
+import { AnimatePresence, motion } from "framer-motion";
 import gsap from "gsap";
 import { useEffect, useRef, useState } from "react";
 import type { CardAudio } from "@/lib/audio";
 import type { Engine } from "@/lib/engine";
+import { useBeat } from "./beat";
 import { TOP, WING, type Fold } from "@/lib/paper";
 
 type P = [number, number];
@@ -19,7 +21,7 @@ export default function FoldGuide({ engine, audio, onDone }: { engine: Engine; a
   const knob = useRef<HTMLButtonElement>(null), goal = useRef<HTMLSpanElement>(null), path = useRef<SVGPathElement>(null), crease = useRef<SVGLineElement>(null);
   const drag = useRef<{ x: number; y: number; p: number } | null>(null);
   const alive = useRef(true);
-  const st = STEPS[step];
+  const st = STEPS[step], ping = useBeat(1, 2.1), pop = useBeat(1, 1.12);
 
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => engine.onFrame(() => {
@@ -60,12 +62,17 @@ export default function FoldGuide({ engine, audio, onDone }: { engine: Engine; a
   };
 
   return (
-    <div className="fold">
+    <motion.div className="fold" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.15 } }}>
       <svg aria-hidden style={{ opacity: busy ? 0 : 1 }}><line ref={crease} className="crease" /><path ref={path} className="route" /></svg>
       <span ref={goal} className="goal" style={{ opacity: busy ? 0 : 1 }} />
       <button ref={knob} className="knob" aria-label={`${st.hint} หรือกด Enter`} style={{ opacity: busy ? 0 : 1 }}
-        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={(e) => { if (e.detail === 0) finish(); }}><i /></button>
-      <div className="hint" role="status"><p>{st.hint}</p><div>{STEPS.map((_, i) => <b key={i} data-on={i <= step} />)}</div></div>
-    </div>
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={(e) => { if (e.detail === 0) finish(); }}><motion.i style={{ scale: pop }}><motion.em style={{ scale: ping }} /></motion.i></button>
+      <div className="hint" role="status">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.p key={step} initial={{ opacity: 0, y: 18, filter: "blur(6px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0, y: -14, filter: "blur(6px)" }} transition={{ duration: 0.2 }}>{st.hint}</motion.p>
+        </AnimatePresence>
+        <div>{STEPS.map((_, i) => <b key={i} data-on={i <= step}><motion.i initial={false} animate={{ scaleX: i <= step ? 1 : 0 }} transition={{ type: "spring", stiffness: 260, damping: 26 }} /></b>)}</div>
+      </div>
+    </motion.div>
   );
 }

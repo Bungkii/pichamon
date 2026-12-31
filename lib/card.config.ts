@@ -1,13 +1,17 @@
 import text from "../card.json";
 
+/** เพลงที่ต่อทันทีหลัง Goodnight (150 BPM คงที่ทั้งเพลง)
+ *  first = วินาทีของจังหวะแรกของห้องที่ให้ Happy New Year ลง, beat = วินาทีต่อบีต, 4 บีต = 1 ห้อง
+ *  volume 0-1, underClip = ความดังตอนคลิปเล่น (0 = เงียบ) */
+const bgm = { src: "/audio/Someone To You.mp3", first: 41.02, beat: 0.4, volume: 0.4, underClip: 0.06 };
+
 /** ข้อความทั้งหมดอยู่ใน card.json ส่วนไฟล์นี้เก็บเพลง คลิป และจังหวะ */
 export const card = {
   ...text,
-  /** เพลงช่วงนับถอยหลัง เวลาเป็นวินาทีของเพลง: เลข 10 ขึ้นที่ first, บีตเข้าที่ drop */
-  song: { src: "/audio/2026 Season Comes to An End Original.mp3", first: 0.41, drop: 6.41, beat: 0.4545 },
-  /** เพลงที่เริ่มตอนจดหมายบิน: start = วินาทีของเพลง, volume 0-1
-   *  underClip = ความดังตอนคลิปเล่น (0 = เงียบ), beat/first = จังหวะที่ใช้วาง 3-2-1 */
-  bgm: { src: "/audio/The One That Got Away.mp3", start: 36, volume: 0.43, underClip: 0.065, beat: 0.8955, first: 46.39 },
+  /** เสียงนับถอยหลัง (วินาทีของไฟล์): เลข 10 ขึ้นที่ first, พูด Goodnight จบแล้วตัดเข้าเพลงที่ cut,
+   *  Happy New Year ขึ้นที่ drop, beat = จังหวะของเพลงที่ใช้จุดพลุ */
+  song: { src: "/audio/2026 Season Comes to An End Original.mp3", first: 0.41, cut: 6.14, drop: 6.41, beat: bgm.beat },
+  bgm,
   /** คลิปที่พุ่งเข้าจอหลังโพลารอยด์ธันวาคม เล่นพร้อมเสียงของคลิป */
   clip: "/video/IMG_1644.mp4",
   months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],

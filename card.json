@@ -19,7 +19,14 @@
       ]
     }
   ],
-  "introTitle": "Dear 2027, be good to us",
+  "wish": {
+    "title": "Dear 2027",
+    "placeholder": "เขียนถึงปีใหม่ หรือเรื่องที่อยากบอก...",
+    "namePlaceholder": "ชื่อเธอ",
+    "button": "พับแล้วส่งขึ้นฟ้า",
+    "note": "ข้อความนี้จะส่งถึงเราด้วย"
+  },
+  "introTitle": "Dear 2027, be good to us.",
   "startLabel": "Start Countdown",
   "greeting": [
     "Happy",

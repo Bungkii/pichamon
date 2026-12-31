@@ -4,7 +4,7 @@ import { card } from "./card.config";
 import { drawCity } from "./city";
 import { drawBack, drawLetter } from "./letterCanvas";
 import { Paper } from "./paper";
-import { Fireworks, GlyphText, GOLD, RED, ROSE, WHITE, type Glyph } from "./particles";
+import { Fireworks, GlyphText, GOLD, RED, RISE, ROSE, WHITE, type Glyph } from "./particles";
 import { drawPolaroid, WINDOW, type Media } from "./polaroid";
 
 const FOV = 40, CAM = 10, VH = 2 * CAM * Math.tan(((FOV / 2) * Math.PI) / 180), FZ = -3, HORIZON = 0.13;
@@ -35,6 +35,9 @@ export class Engine {
   s = { auto: 0, power: 0.85, city: 1, flash: 0, scroll: 0, months: 0, bob: 1, trail: 0, ball: 0 };
   onBoom?: (pan: number, power: number) => void;
   calm = false;
+  /** อีกกี่วินาทีพลุที่จุดตอนนี้ต้องรอเพื่อให้แตกตรงบีต */
+  onBeat?: (rise: number) => number;
+  pulse?: () => number;
 
   private sky = new THREE.Scene();
   private fg = new THREE.Scene();
@@ -176,9 +179,8 @@ export class Engine {
     const { w, h } = this.fz, x = (o.x ?? Math.random() * 1.7 - 0.85) * (w / 2), y = (o.y ?? 0.1 + Math.random() * 0.7) * (h / 2);
     const p = (o.power ?? this.s.power * (0.75 + Math.random() * 0.5)) * Math.min(1, 0.55 + this.aspect * 0.28);
     this.fireworks.launch(x, y, FZ, o.color ?? pick(PALETTE), p, o.heart, () => {
-      this.onBoom?.(x / (w / 2), p);
       if (!this.calm) gsap.fromTo(this.s, { flash: Math.max(this.s.flash, 0.1 * p) }, { flash: 0, duration: 0.5, overwrite: "auto" });
-    });
+    }, () => this.onBoom?.(x / (w / 2), p));
   }
   tap(cx: number, cy: number) {
     const x = (cx / this.el.clientWidth) * 2 - 1, y = 1 - (cy / this.el.clientHeight) * 2;
@@ -190,6 +192,14 @@ export class Engine {
   dropText(t: GlyphText) { if (this.texts.delete(t)) t.dispose(); }
   clearTexts() { this.texts.forEach((t) => t.dispose()); this.texts.clear(); }
 
+  /** วาดจดหมายที่เขาเขียนเองเป็นแผ่นที่ 3 (ข้อความว่าง = กระดาษเปล่า) */
+  async writeLetter(message: string, name: string) {
+    const { script, hand } = this.fonts, body = message.split("\n").map((x) => x.trim()).filter(Boolean);
+    if (body.length > 8) body.push(body.splice(7).join(" "));
+    await document.fonts.load(`400 40px ${hand}`, message + name).catch(() => {});
+    this.letters[2]?.dispose();
+    this.letters[2] = tex(drawLetter({ title: card.wish.title, body }, name.trim() ? `${card.fromLabel} ${name}` : "", "", script, hand));
+  }
   setLetter(i: number) { this.paper.setFront(this.letters[i]); }
   center() { return { x: 0, y: VH * 0.025, z: 0 }; }
   foldedX() { return -0.25 * this.paperW; }
@@ -213,10 +223,10 @@ export class Engine {
 
   private tick = (now: number) => {
     this.raf = requestAnimationFrame(this.tick);
-    const dt = Math.min(0.05, (now - (this.clock || now)) / 1000); this.clock = now;
+    const real = Math.min(0.5, (now - (this.clock || now)) / 1000), dt = Math.min(0.05, real); this.clock = now;
     const s = this.s, t = now / 1000, r = this.renderer, px = this.rtSky.height / 1000 * Math.min(1.25, 0.8 + this.aspect * 0.25);
-    if (s.auto) { this.acc += dt; if (this.acc > s.auto) { this.acc = -Math.random() * s.auto * 0.6; this.shoot({ heart: Math.random() < 0.1 }); } }
-    this.fireworks.update(dt, px);
+    if (s.auto) { this.acc += dt; if (this.acc > s.auto) { this.acc = -Math.random() * s.auto * 0.6; const o = { heart: Math.random() < 0.1 }; this.fireworks.after(this.onBeat?.(RISE) ?? 0, () => this.shoot(o)); } }
+    this.fireworks.update(real, px); // เวลาจริง พลุจึงไม่หลุดบีตตอนเครื่องสะดุด
     this.texts.forEach((x) => { x.u.uTime.value = t; x.u.uPx.value = px * 1.05; });
 
     this.look.lerp(this.mouse, 1 - Math.exp(-dt * 3));
@@ -243,7 +253,7 @@ export class Engine {
     if (this.ball.visible) { this.ball.position.y = VH / 2 - 0.72 + (1 - s.ball) * 2; this.ball.rotation.y = t * 0.35; }
     this.frame.forEach((f) => f());
 
-    const u = this.comp.uniforms; u.uTime.value = t % 1000; u.uScroll.value = s.scroll; u.uCity.value = s.city; u.uFlash.value = s.flash;
+    const u = this.comp.uniforms; u.uTime.value = t % 1000; u.uScroll.value = s.scroll; u.uCity.value = s.city * (1 + (this.calm ? 0 : this.pulse?.() ?? 0) * 0.16); u.uFlash.value = s.flash;
     r.setRenderTarget(this.rtSky); r.setClearColor(0, 1); r.clear(); r.render(this.sky, this.camera);
     const b = this.blur.uniforms; this.quad.material = this.blur;
     b.t.value = this.rtSky.texture; b.d.value.set(1.15 / this.rtA.width, 0); r.setRenderTarget(this.rtA); r.render(this.quad, this.quadCam);
