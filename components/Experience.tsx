@@ -13,7 +13,6 @@ import FoldGuide from "./FoldGuide";
 import ClipScene from "./ClipScene";
 import Ticket from "./Ticket";
 import { BeatProvider, Digits, Letters, Pill } from "./beat";
-import Lanna from "./Lanna";
 import PhotoWall from "./PhotoWall";
 import WriteCard from "./WriteCard";
 
@@ -54,7 +53,7 @@ export default function Experience({ media }: { media: Media[] }) {
     const a = (snd.current = new CardAudio(card.song.src, card.bgm, card.song.cut, card.song.drop));
     (async () => {
       const css = getComputedStyle(document.documentElement), f = (n: string) => css.getPropertyValue(n).trim();
-      const fonts = { ui: f("--font-ui"), script: f("--font-script"), hand: f("--font-ui") };
+      const fonts = { ui: f("--font-ui"), script: f("--font-script"), hand: f("--font-hand") };
       const thai = card.letters.map((l) => l.title + l.body.join("")).join("");
       await Promise.all([document.fonts.load(`700 40px ${fonts.ui}`, "0123456789" + card.year + card.greeting.join("")), document.fonts.load(`40px ${fonts.script}`, "January" + card.letters.map((l) => l.title).join("")), document.fonts.load(`400 40px ${fonts.hand}`, thai), document.fonts.load(`700 40px ${fonts.hand}`, card.fromLabel + card.toLabel + card.from + card.to)]).catch(() => {});
       if (dead || !stage.current) return;
@@ -355,7 +354,6 @@ export default function Experience({ media }: { media: Media[] }) {
         {!ready && <p className="loading" role="status">{failed ? "เบราว์เซอร์นี้เปิด WebGL ไม่ได้ ลองเปิดด้วย Chrome หรือ Safari รุ่นล่าสุด" : "กำลังเตรียมพลุ…"}</p>}
 
         <AnimatePresence>
-          {ready && phase === "intro" && <Lanna key="lanna" />}
           {ready && phase === "intro" && (
             <motion.section key="intro" className="intro" exit={{ opacity: 1, transition: { duration: 0.5 } }}>
               <Letters text={card.introTitle} />

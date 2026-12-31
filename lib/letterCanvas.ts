@@ -1,4 +1,4 @@
-import type { Letter } from "./card.config";
+import { card, type Letter } from "./card.config";
 
 export const PW = 1000, PH = 1850;
 type G = CanvasRenderingContext2D;
@@ -53,7 +53,10 @@ function lace(g: G) {
 }
 
 function wrap(g: G, text: string, max: number) {
-  const seg = [...new Intl.Segmenter("th", { granularity: "word" }).segment(text)].map((s) => s.segment);
+  // ชื่อคนใน card.json (รวม ด.ช./ด.ญ. และนามสกุลที่ตามมา) ต้องไม่ถูกตัดข้ามบรรทัด
+  const names = [card.to, card.from].map((n) => n.trim()).filter((n) => n.length > 1).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const parts = names.length ? text.split(new RegExp(`(ด\\.[ญช]\\.(?:${names.join("|")})(?: +\\S{1,20}(?=\\s|$))?|${names.join("|")})`)) : [text];
+  const seg = parts.flatMap((p, i) => (i % 2 ? p.split(/(?<= )/) : [...new Intl.Segmenter("th", { granularity: "word" }).segment(p)].map((s) => s.segment)));
   const out: string[] = []; let line = "";
   for (const w of seg) {
     // ไม้ยมกและเครื่องหมายวรรคตอนต้องไม่ขึ้นบรรทัดใหม่
@@ -90,7 +93,7 @@ export function drawLetter(l: Letter, from: string, to: string, script: string, 
   g.fillText(l.title, PW / 2, 296);
 
   g.textAlign = "left";
-  let size = 62, lines: string[][] = [], lh = 0;
+  let size = 80, lines: string[][] = [], lh = 0;
   for (; size > 24; size -= 1) {
     g.font = `400 ${size}px ${hand}`; lh = size * 1.62;
     lines = l.body.map((p) => wrap(g, p, 640));

@@ -65,8 +65,8 @@ main { position: fixed; inset: 0; overflow: hidden; touch-action: none; user-sel
 .live time { font-size: clamp(30px, 4vw, 46px); font-weight: 500; font-variant-numeric: tabular-nums; color: #ffe7b5; }
 .live p { font-size: 14px; color: #e4cfa4; padding: 0 16px; }
 .write { position: absolute; inset: 0; z-index: 12; pointer-events: none; }
-.sheet { position: absolute; display: flex; flex-direction: column; gap: 6px; color: #2c1a14; font-family: var(--font-ui); pointer-events: auto; }
-.sheet textarea, .sheet input { font: 400 max(16px, 2vh)/1.65 var(--font-ui); color: inherit; background: #fff8; border: 0; border-radius: 6px; padding: 6px 8px; width: 100%; user-select: text; -webkit-user-select: text; touch-action: pan-y; }
+.sheet { position: absolute; display: flex; flex-direction: column; gap: 6px; color: #2c1a14; font-family: var(--font-hand); pointer-events: auto; }
+.sheet textarea, .sheet input { font: 400 max(16px, 2.5vh)/1.6 var(--font-hand); color: inherit; background: #fff8; border: 0; border-radius: 6px; padding: 6px 8px; width: 100%; user-select: text; -webkit-user-select: text; touch-action: pan-y; }
 .sheet textarea { flex: 1; min-height: 0; resize: none; }
 .sheet label { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 16px; }
 .sheet ::placeholder { color: #6f5640; opacity: 1; }
@@ -82,8 +82,3 @@ main { position: fixed; inset: 0; overflow: hidden; touch-action: none; user-sel
 .wait time { font-size: clamp(50px, 9vw, 104px); line-height: 1.1; font-weight: 500; font-variant-numeric: tabular-nums; color: #ffe7b5; text-shadow: 0 0 24px #c06a1a; }
 .wait p { font-size: 16px; }
 .open { display: flex; flex-direction: column; align-items: center; gap: clamp(36px, 7vh, 64px); }
-.lanna { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.hangs { position: absolute; top: 0; width: 0; }
-.tung { width: calc(var(--h) * .182); margin-left: calc(var(--h) * -.091); transform-origin: 50% 0; }
-.lanna svg { display: block; width: 100%; overflow: visible; }
-@media (max-aspect-ratio: 1/1) { .hangs.wide { display: none; } }
