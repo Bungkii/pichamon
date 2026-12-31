@@ -1,0 +1,10 @@
+node_modules
+.next
+next-env.d.ts
+*.tsbuildinfo
+.env*
+.vercel
+# ต้นฉบับ HDR มีข้อมูลแฝงจาก iPhone ใช้ไฟล์ mp4 แทน
+public/video/*.MOV
+public/video/*.mov
+.claude

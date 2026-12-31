@@ -1,0 +1,15 @@
+# New Year Card 2027
+
+การ์ดปีใหม่แบบโต้ตอบ สร้างด้วย Next.js, three.js, GSAP และ Framer Motion
+
+    npm install
+    npm run dev
+
+- รูปและวิดีโอ: `public/img/pic` เลขหน้าชื่อไฟล์คือเดือน `1.jpg` = January ถึง `12.jpg` = December (jpg, png, webp, avif, gif, mp4, webm, mov)
+- คลิปที่พุ่งเข้าจอ: `public/video/IMG_1644.mp4`
+- เพลงตอนจดหมายบิน: ตั้งไฟล์และวินาทีเริ่มที่ `bgm` ใน `lib/card.config.ts`
+- ข้อความในจดหมายและชื่อ: `card.json` (แต่ละบรรทัดใน `body` คือหนึ่งย่อหน้า)
+- จังหวะและความดังเพลง: `lib/card.config.ts`
+- นับถอยหลังสด: เปิดหน้าเว็บช่วง 23:59 ของคืนสิ้นปี จะนับตามเวลา time1.nimt.or.th ผ่าน `/api/time` ลองก่อนได้ที่ `/?live=20`
+- เปิดตรงฉาก: `/?scene=flight` (intro, countdown, letter1, fold1, flight, clip, letter2, fold2, launch, finale, end)
+- เพิ่มรูปหลัง build แล้วต้อง build ใหม่
