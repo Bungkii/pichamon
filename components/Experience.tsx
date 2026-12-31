@@ -20,6 +20,8 @@ const ORDER = ["intro", "live", "countdown", "letter1", "fold1", "flight", "clip
 type Phase = (typeof ORDER)[number];
 const AFTER: readonly Phase[] = ORDER.slice(ORDER.indexOf("letter1")); // ฉากที่มีเพลง
 const DEV = process.env.NODE_ENV === "development"; // ?scene= กับ ?live= ใช้ได้เฉพาะในเครื่อง ไม่งั้นข้ามเวลาเปิดได้
+/** เปิดด้วย ?skip = ไม่ต้องรอเวลา กดเริ่มแล้วนับ 10 ถึง 1 ได้เลย */
+const skipping = () => new URLSearchParams(location.search).has("skip");
 const hms = (n: number) => [n / 3600, (n / 60) % 60, n % 60].map((x) => String(Math.floor(x)).padStart(2, "0")).join(":");
 const WIDE: readonly Phase[] = ["flight", "clip", "launch", "finale"];
 
@@ -44,6 +46,7 @@ export default function Experience({ media }: { media: Media[] }) {
   const [clipOn, setClipOn] = useState(false);
   const [source, setSource] = useState<Source | null>(null), [remain, setRemain] = useState<number | null>(null), [sound, setSound] = useState(false);
   const [lock, setLock] = useState<number | null>(null), locked = lock === null || lock > 0; // วินาทีก่อนเปิดให้เข้า, null = ยังเช็กเวลาไม่เสร็จ
+  const [joined, setJoined] = useState(false); // กดเข้ามาแล้ว กำลังรอเที่ยงคืน
   const toHit = useRef<() => number>(() => 0); // อีกกี่วินาทีคลิปจะกระแทกจอ
   const hurry = useRef<(() => void) | null>(null); // แตะระหว่างที่กำลังเขียน = เขียนให้จบทันที
   const wrote = useRef(false); // จดหมายที่จะส่งขึ้นฟ้าเป็นแผ่นที่เขาเขียนเองหรือไม่
@@ -72,16 +75,16 @@ export default function Experience({ media }: { media: Media[] }) {
 
   // เทียบเวลากับ NIMT แล้วเทียบซ้ำทุก 2 นาที และเมื่อกลับมาที่แท็บนี้
   useEffect(() => {
-    const q = Number(new URLSearchParams(location.search).get("live")); if (DEV && q > 0) pretend(q);
+    const q = Number(new URLSearchParams(location.search).get("live")); if (DEV && q) pretend(q);
     let ok = true; const go = () => { if (!document.hidden) sync().then((x) => { if (ok) setSource(x); }); };
     go(); const t = setInterval(go, 120_000); document.addEventListener("visibilitychange", go);
     return () => { ok = false; clearInterval(t); document.removeEventListener("visibilitychange", go); };
   }, []);
   useEffect(() => {
     if (!ready || !source || !["intro", "live", "end"].includes(phase)) return;
-    const f = () => {
-      const l = left(); setLock(Math.max(0, Math.ceil(untilOpen()))); setRemain(l > 0 && l <= 3600 ? Math.ceil(l) : null); setSound(!!snd.current?.running);
-      if (phase !== "live" && l > 0.5 && l <= 60) setPhase("live");
+    const skip = skipping(), f = () => {
+      const l = left(); setLock(skip ? 0 : Math.max(0, Math.ceil(untilOpen()))); setRemain(l > 0 && !skip ? Math.ceil(l) : null); setSound(!!snd.current?.running);
+      if (!skip && phase !== "live" && l > 0.5 && l <= 60) setPhase("live");
     };
     f(); const t = setInterval(f, 100); return () => clearInterval(t);
   }, [ready, source, phase]);
@@ -349,7 +352,11 @@ export default function Experience({ media }: { media: Media[] }) {
     await snd.current?.unlock().catch(() => {});
     if (first && AFTER.includes(phase)) snd.current?.playBgm(); // เพิ่งแตะเปิดเสียงหลังเที่ยงคืน
   };
-  const start = async () => { if (untilOpen() > 0) return; await unlock(); setPhase((p) => (p === "live" ? p : "countdown")); };
+  const start = async () => {
+    if (!skipping() && untilOpen() > 0) return;
+    if (!skipping() && left() > 0) { setJoined(true); await unlock(); return; } // ยังไม่ถึงปีใหม่: รอในหน้านี้ แล้วนับ 60 59 58 พร้อมกันตอน 23:59
+    await unlock(); setPhase((p) => (p === "live" ? p : "countdown"));
+  };
   const tap = (ev: React.PointerEvent) => {
     if ((ev.target as HTMLElement).closest(".controls")) unlock();
     if ((ev.target as HTMLElement).closest("button,input,textarea,.write,.polaroid") || phase === "countdown") return;
@@ -368,17 +375,26 @@ export default function Experience({ media }: { media: Media[] }) {
             <motion.section key="intro" className="intro" exit={{ opacity: 1, transition: { duration: 0.5 } }}>
               <Letters text={card.introTitle} />
               <AnimatePresence mode="wait" propagate>
-                {locked ? lock !== null && (
+                {remain ? (
                   <motion.div key="wait" className="wait" initial={{ opacity: 0, y: 40, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 1.5, filter: "blur(10px)", transition: { duration: 0.4 } }} transition={{ type: "spring", stiffness: 160, damping: 17 }}>
-                    <p>เปิดให้เข้าในอีก</p>
-                    <Digits text={hms(lock)} />
-                    <p>เข้าได้ตั้งแต่ {OPEN_AT} น. คืนวันที่ 31 ธันวาคม</p>
-                    <p>ระหว่างรอ แตะท้องฟ้าเพื่อจุดพลุได้</p>
+                    <p>นับถอยหลังถึงปี {card.year}</p>
+                    <Digits text={hms(remain)} />
+                    <AnimatePresence mode="wait" initial={false}>
+                      {locked ? (
+                        <motion.div key="lock" className="note" exit={{ opacity: 0 }}>
+                          <p>เข้าได้ตั้งแต่ {OPEN_AT} น. คืนวันที่ 31 ธันวาคม</p>
+                          <p>ระหว่างรอ แตะท้องฟ้าเพื่อจุดพลุได้</p>
+                        </motion.div>
+                      ) : joined ? (
+                        <motion.div key="joined" className="note" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}>
+                          <p>พร้อมแล้ว เปิดหน้านี้ค้างไว้ รอนับ 60 วินาทีสุดท้ายด้วยกัน</p>
+                        </motion.div>
+                      ) : <Ticket key="ticket" label={card.startLabel} onClick={start} />}
+                    </AnimatePresence>
                   </motion.div>
-                ) : (
+                ) : lock !== null && (
                   <motion.div key="open" className="open" exit={{ opacity: 1, transition: { duration: 0.5 } }}>
                     <Ticket label={card.startLabel} onClick={start} />
-                    {remain && <motion.p initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0, transition: { delay: 1.7 } }} exit={{ opacity: 0 }}>{`อีก ${Math.floor(remain / 60)}:${String(remain % 60).padStart(2, "0")} นาที จะถึงปี ${card.year} เปิดหน้านี้รอนับพร้อมกันได้เลย`}</motion.p>}
                   </motion.div>
                 )}
               </AnimatePresence>

@@ -81,4 +81,6 @@ main { position: fixed; inset: 0; overflow: hidden; touch-action: none; user-sel
 .wait { text-align: center; display: grid; gap: 10px; }
 .wait time { font-size: clamp(50px, 9vw, 104px); line-height: 1.1; font-weight: 500; font-variant-numeric: tabular-nums; color: #ffe7b5; text-shadow: 0 0 24px #c06a1a; }
 .wait p { font-size: 16px; }
+.wait .note { display: grid; gap: 10px; }
+.wait .hang { margin-top: clamp(20px, 4vh, 40px); justify-self: center; }
 .open { display: flex; flex-direction: column; align-items: center; gap: clamp(36px, 7vh, 64px); }
