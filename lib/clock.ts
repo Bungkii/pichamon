@@ -11,6 +11,8 @@ export const left = () => (MIDNIGHT - now()) / 1000;
 /** วินาทีที่เหลือก่อนเปิดให้เข้า ติดลบคือเปิดแล้ว */
 export const untilOpen = () => left() - card.openMinutes * 60;
 export const OPEN_AT = new Date(MIDNIGHT - card.openMinutes * 60_000).toLocaleTimeString("en-GB", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" });
+/** เปิดดูได้ถึงสิ้นวันที่ 1 มกราคม */
+export const expired = () => left() <= -card.openDays * 86_400;
 /** จำลองว่าเหลืออีก s วินาที ใช้กับ /?live=20 */
 export const pretend = (s: number) => { offset += MIDNIGHT - s * 1000 - now(); fixed = true; };
 

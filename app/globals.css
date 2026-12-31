@@ -33,6 +33,7 @@ main { position: fixed; inset: 0; overflow: hidden; touch-action: none; user-sel
 .pic { aspect-ratio: 1; overflow: hidden; background: #15110f; }
 .pic img, .pic video { object-position: 50% 30%; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 @media (max-aspect-ratio: 115/100) { .polaroid { --w: min(21vw, 13.5vh); } }
+@media (min-aspect-ratio: 52/100) and (max-aspect-ratio: 115/100) { .polaroid { --w: min(calc(51vw - 18.9vh), 13vh); } }
 
 .dock { position: absolute; z-index: 15; left: 0; right: 0; bottom: max(3.5vh, env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none; }
 .pill { position: relative; pointer-events: auto; min-height: 48px; padding: 0 28px; border-radius: 24px; background: #fff3d6; color: #2b1712; font-weight: 500; font-size: 16px; white-space: nowrap; box-shadow: 0 6px 30px #000a; }
@@ -63,6 +64,9 @@ main { position: fixed; inset: 0; overflow: hidden; touch-action: none; user-sel
 .polaroid span { position: absolute; left: 50%; bottom: calc(var(--w) * .035); translate: -50% 0; padding: 0 .3em; border-radius: 1em; font: 400 calc(var(--w) * .135)/1.25 var(--font-script); }
 .live { position: absolute; left: 0; right: 0; top: 1.2vh; text-align: center; pointer-events: none; text-shadow: 0 0 12px #000; }
 @media (max-width: 700px) { .live { top: 58px; } }
+@media (max-width: 700px) and (min-aspect-ratio: 1/2) { .live { top: 8px; right: auto; left: 4px; } .live p { font-size: 13px; padding: 0 10px; } }
+/* จอเตี้ย (พับครึ่งหรือวางนอน): เลขชิดมุม ปุ่มย้ายไปขวาไม่ทับการ์ด */
+@media (max-height: 500px) { .live { top: 8px; right: auto; left: 10px; text-align: left; } .live time + p { display: none; } }
 .live time { font-size: clamp(34px, 5.6vh, 52px); line-height: 1.1; font-weight: 500; font-variant-numeric: tabular-nums; color: #ffe7b5; }
 .live p { font-size: 14px; color: #e4cfa4; padding: 0 16px; }
 .write { position: absolute; inset: 0; z-index: 12; pointer-events: none; }
@@ -83,3 +87,11 @@ main { position: fixed; inset: 0; overflow: hidden; touch-action: none; user-sel
 .wait time { font-size: clamp(50px, 9vw, 104px); line-height: 1.1; font-weight: 500; font-variant-numeric: tabular-nums; color: #ffe7b5; text-shadow: 0 0 24px #c06a1a; }
 .wait p { font-size: 16px; }
 .open { display: flex; flex-direction: column; align-items: center; gap: clamp(36px, 7vh, 64px); }
+.over { text-align: center; display: grid; gap: 14px; max-width: min(100%, 44em); }
+.over h2 { font-size: clamp(24px, 4vw, 40px); font-weight: 700; line-height: 1.4; text-wrap: balance; color: #ffe7b5; text-shadow: 0 0 22px #c06a1a; }
+.over p { font-size: 16px; line-height: 1.7; text-wrap: balance; }
+@media (max-height: 500px) {
+  .intro { gap: 12px; padding: 12px 20px 16vh; } .intro h1 { font-size: clamp(32px, 11vh, 48px); }
+  .wait { gap: 2px; } .wait time { font-size: clamp(38px, 14vh, 60px); } .wait p, .over p { font-size: 14px; } .over { gap: 6px; }
+}
+@media (max-height: 500px) and (min-aspect-ratio: 13/10) { .dock, .send { justify-content: flex-end; padding-right: max(5vw, env(safe-area-inset-right)); } .send p { text-align: right; } }

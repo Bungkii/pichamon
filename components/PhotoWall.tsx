@@ -10,21 +10,23 @@ import MediaView from "./MediaView";
 // [ซ้าย %, บน %, เอียง]
 const WIDE = [[9, 18, -6], [27, 17, 8], [73, 21, -5], [90, 22, 7], [11, 50, 9], [28, 50, -4], [74, 50, 8], [91, 49, -6], [9, 83, -8], [26, 84, 5], [72, 84, -6], [90, 84, 6]];
 const TALL = [[11, 14, -7], [27, 11, 4], [42, 14, -3], [58, 11, 3], [73, 14, -4], [89, 12, 7], [11, 88, 6], [27, 91, -4], [42, 88, 4], [58, 91, -3], [73, 88, 5], [89, 90, -6]];
+// มือถือจอเตี้ย: เรียงสองข้างกระดาษ ไม่บังหัวจดหมาย
+const SIDE = Array.from({ length: 12 }, (_, i) => { const l = i < 6, k = i % 6; return [l ? 9.5 : 90.5, 17 + k * 13.4, (k % 2 ? 5 : -5) * (l ? 1 : -1)]; });
 
 export default function PhotoWall({ media, audio }: { media: Media[]; audio: RefObject<CardAudio | null> }) {
   const wall = useRef<HTMLDivElement>(null), up = useBeat(1, 1.05), tiltA = useBeat(0, 2.4), tiltB = useBeat(0, -2.4);
   // รูปแปะทีละใบ ใบละครึ่งบีต สปริงใช้ราว 0.12 วิกว่าจะถึงที่
   const [first] = useState(() => (audio.current?.wait(1.1) ?? 1.1) - 0.12);
-  const [tall, setTall] = useState(false);
+  const [spots, setSpots] = useState(WIDE);
   useEffect(() => {
-    const f = () => setTall(innerWidth / innerHeight < 1.15); f();
+    const f = () => { const a = innerWidth / innerHeight; setSpots(a >= 1.15 ? WIDE : a > 0.52 ? SIDE : TALL); }; f();
     addEventListener("resize", f); return () => removeEventListener("resize", f);
   }, []);
   const n = Math.min(12, media.length);
   return (
     <div className="wall" ref={wall}>
       {Array.from({ length: n }, (_, i) => {
-        const [x, y, r] = (tall ? TALL : WIDE)[i], f = FRAMES[i % 4], out = x < 50 ? -1 : 1;
+        const [x, y, r] = spots[i], f = FRAMES[i % 4], out = x < 50 ? -1 : 1;
         return (
           <motion.div key={i} className="slot" style={{ left: `${x}%`, top: `${y}%` }}
             initial={{ opacity: 0, scale: 2.1, rotate: r * 3 }}

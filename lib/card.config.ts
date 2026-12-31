@@ -14,6 +14,8 @@ export const card = {
   bgm,
   /** เปิดให้เข้าก่อนเที่ยงคืนกี่นาที (1 = 23:59 พอดีกับที่เริ่มนับ 60 59 58) ก่อนหน้านั้นเห็นแค่หน้ารอ */
   openMinutes: 1,
+  /** เปิดดูได้กี่วันหลังปีใหม่ (1 = ถึงสิ้นวันที่ 1 มกราคม) จากนั้นขึ้นข้อความ expired ใน card.json */
+  openDays: 1,
   /** คลิปที่พุ่งเข้าจอหลังโพลารอยด์ธันวาคม เล่นพร้อมเสียงของคลิป */
   clip: "/video/IMG_1644.mp4",
   months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],

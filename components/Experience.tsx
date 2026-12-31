@@ -6,7 +6,7 @@ import { CardAudio } from "@/lib/audio";
 import { card } from "@/lib/card.config";
 import { Engine, POSE } from "@/lib/engine";
 import { GOLD, LEAD, RISE, RED, WHITE, type Glyph, type GlyphText } from "@/lib/particles";
-import { left, OPEN_AT, untilOpen, pretend, sync, type Source } from "@/lib/clock";
+import { expired, left, OPEN_AT, untilOpen, pretend, sync, type Source } from "@/lib/clock";
 import type { Media } from "@/lib/polaroid";
 import Controls from "./Controls";
 import FoldGuide from "./FoldGuide";
@@ -46,6 +46,7 @@ export default function Experience({ media }: { media: Media[] }) {
   const [clipOn, setClipOn] = useState(false);
   const [source, setSource] = useState<Source | null>(null), [remain, setRemain] = useState<number | null>(null), [sound, setSound] = useState(false);
   const [lock, setLock] = useState<number | null>(null), locked = lock === null || lock > 0; // วินาทีก่อนเปิดให้เข้า, null = ยังเช็กเวลาไม่เสร็จ
+  const [over, setOver] = useState(false); // เลยวันที่ 1 มกราคมแล้ว
   const toHit = useRef<() => number>(() => 0); // อีกกี่วินาทีคลิปจะกระแทกจอ
   const hurry = useRef<(() => void) | null>(null); // แตะระหว่างที่กำลังเขียน = เขียนให้จบทันที
   const wrote = useRef(false); // จดหมายที่จะส่งขึ้นฟ้าเป็นแผ่นที่เขาเขียนเองหรือไม่
@@ -82,7 +83,7 @@ export default function Experience({ media }: { media: Media[] }) {
   useEffect(() => {
     if (!ready || !source || !["intro", "live", "end"].includes(phase)) return;
     const skip = skipping(), f = () => {
-      const l = left(); setLock(skip ? 0 : Math.max(0, Math.ceil(untilOpen()))); setRemain(l > 0 && !skip ? Math.ceil(l) : null); setSound(!!snd.current?.running);
+      const l = left(); setOver(!skip && expired()); setLock(skip ? 0 : Math.max(0, Math.ceil(untilOpen()))); setRemain(l > 0 && !skip ? Math.ceil(l) : null); setSound(!!snd.current?.running);
       if (!skip && phase !== "live" && l > 0.5 && l <= 60) setPhase("live");
     };
     f(); const t = setInterval(f, 100); return () => clearInterval(t);
@@ -382,7 +383,7 @@ export default function Experience({ media }: { media: Media[] }) {
     if (first && AFTER.includes(phase)) snd.current?.playBgm(); // เพิ่งแตะเปิดเสียงหลังเที่ยงคืน
   };
   const start = async () => {
-    if (!skipping() && untilOpen() > 0) return;
+    if (!skipping() && (untilOpen() > 0 || expired())) return;
     await unlock(); setPhase((p) => (p === "live" ? p : "countdown"));
   };
   const tap = (ev: React.PointerEvent) => {
@@ -403,7 +404,12 @@ export default function Experience({ media }: { media: Media[] }) {
             <motion.section key="intro" className="intro" exit={{ opacity: 1, transition: { duration: 0.5 } }}>
               <Letters text={card.introTitle} />
               <AnimatePresence mode="wait" propagate>
-                {remain ? (
+                {over ? (
+                  <motion.div key="over" className="over" role="status" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ type: "spring", stiffness: 160, damping: 19 }}>
+                    <h2>{card.expired.title}</h2>
+                    <p>{card.expired.note}</p>
+                  </motion.div>
+                ) : remain ? (
                   <motion.div key="wait" className="wait" initial={{ opacity: 0, y: 40, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 1.5, filter: "blur(10px)", transition: { duration: 0.4 } }} transition={{ type: "spring", stiffness: 160, damping: 17 }}>
                     <p>นับถอยหลังถึงปี {card.year}</p>
                     <Digits text={hms(remain)} />
